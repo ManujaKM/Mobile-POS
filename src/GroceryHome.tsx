@@ -1022,7 +1022,7 @@ function ProductForm({
   const [categoryLocalId, setCategoryLocalId] = useState(product?.categoryLocalId ?? categories[0]?.localId ?? '')
   const [price, setPrice] = useState(String(product?.price ?? ''))
   const [cost, setCost] = useState(String(product?.costPrice ?? ''))
-  const [stock, setStock] = useState(String(product?.stockQty ?? '0'))
+  const [stock, setStock] = useState(String(product?.stockQty ?? '20'))
   const [reorder, setReorder] = useState(String(product?.reorderPoint ?? '0'))
   const [unit, setUnit] = useState(product?.unit ?? 'piece')
   const [error, setError] = useState('')
@@ -1071,9 +1071,10 @@ function ProductForm({
         <label>Price ({store.currencySymbol})<input inputMode="decimal" value={price} onChange={(event) => setPrice(event.target.value)} /></label>
         <label>Cost<input inputMode="decimal" value={cost} onChange={(event) => setCost(event.target.value)} /></label>
         <label>Unit<input value={unit} onChange={(event) => setUnit(event.target.value)} /></label>
-        {product ? null : (
-          <label>Opening stock<input inputMode="decimal" value={stock} onChange={(event) => setStock(event.target.value)} /></label>
-        )}
+        <label>
+          {product ? 'Stock on hand' : 'Opening stock'}
+          <input inputMode="decimal" value={stock} onChange={(event) => setStock(event.target.value)} />
+        </label>
         <label>Reorder point<input inputMode="decimal" value={reorder} onChange={(event) => setReorder(event.target.value)} /></label>
         {error ? <p className="g-error">{error}</p> : null}
         <button type="submit" className="g-pay" disabled={busy}>{busy ? 'Saving…' : 'Save product'}</button>

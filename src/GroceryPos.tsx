@@ -194,7 +194,10 @@ export function GroceryPos({
   }
 
   function addProduct(product: GroceryProduct) {
-    if (product.stockQty <= 0) return
+    if (product.stockQty <= 0) {
+      setError(`${product.name} is out of stock. Open Menu, edit it, and set the stock before selling.`)
+      return
+    }
     if (isWeighed(product.unit)) {
       setWeighProduct(product)
       setWeighQty('1')
@@ -442,13 +445,13 @@ export function GroceryPos({
             <button
               key={product.id}
               type="button"
-              className={out ? 'g-card off' : picked ? 'g-card ice-picked' : 'g-card'}
-              disabled={out}
+              className={out && !ice ? 'g-card off' : picked ? 'g-card ice-picked' : 'g-card'}
+              disabled={out && !ice}
               onClick={() => addProduct(product)}
             >
               <span className="g-art">
                 <BagIcon />
-                {out ? <span className="g-badge out">Out of stock</span> : null}
+                {out && !ice ? <span className="g-badge out">Out of stock</span> : null}
                 {low ? (
                   <span className="g-badge">
                     Low: {qtyLabel(product.stockQty)} {product.unit}
