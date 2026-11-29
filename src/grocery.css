@@ -45,6 +45,16 @@
   --header-line: #eadfd6;
 }
 
+.grocery[data-category='bubbletea'],
+.grocery-home[data-category='bubbletea'] {
+  --brand: #00838f;
+  --brand-dark: #005662;
+  --brand-soft: #e0f7fa;
+  --line: #c5e4e8;
+  --page: #f3fafa;
+  --header-line: #d7ecee;
+}
+
 .grocery[data-category='retail'],
 .grocery-home[data-category='retail'] {
   --brand: #1a56a8;
@@ -53,6 +63,26 @@
   --line: #c9dcf0;
   --page: #f6f9fc;
   --header-line: #dce6f0;
+}
+
+.grocery[data-category='icecream'],
+.grocery-home[data-category='icecream'] {
+  --brand: #ef6c00;
+  --brand-dark: #c43e00;
+  --brand-soft: #fff3e0;
+  --line: #f0d7c0;
+  --page: #fffaf5;
+  --header-line: #f3e4d4;
+}
+
+.grocery[data-category='hardware'],
+.grocery-home[data-category='hardware'] {
+  --brand: #455a64;
+  --brand-dark: #263238;
+  --brand-soft: #eceff1;
+  --line: #cfd8dc;
+  --page: #f6f7f8;
+  --header-line: #e0e4e7;
 }
 
 .grocery .sr {

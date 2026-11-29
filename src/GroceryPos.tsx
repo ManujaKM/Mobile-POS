@@ -36,7 +36,9 @@ import './grocery.css'
 
 type HeldBill = { id: string; at: string; cart: CartLine[]; discount: string }
 
-const HELD_KEY = 'mentura-held-bills'
+function heldKey(category: ShopCategory): string {
+  return `mentura-held-bills-${category}`
+}
 
 type Sheet = 'cart' | 'pay' | 'done' | 'weigh' | 'recall' | 'shift' | 'cash' | null
 
@@ -74,7 +76,7 @@ export function GroceryPos({
   const [error, setError] = useState('')
   const [loadError, setLoadError] = useState('')
   const [receipt, setReceipt] = useState<{ orderNumber: string; total: number; change: number; stockWarning: string } | null>(null)
-  const [held, setHeld] = useState<HeldBill[]>(() => readHeld())
+  const [held, setHeld] = useState<HeldBill[]>(() => readHeld(category))
   const [customers, setCustomers] = useState<DeskCustomer[]>([])
   const [customerId, setCustomerId] = useState('')
   const [priceFor, setPriceFor] = useState<string | null>(null)
@@ -309,7 +311,7 @@ export function GroceryPos({
     const bill: HeldBill = { id: crypto.randomUUID(), at: new Date().toISOString(), cart, discount }
     const next = [bill, ...held].slice(0, 12)
     setHeld(next)
-    writeHeld(next)
+    writeHeld(category, next)
     setCart([])
     setDiscount('0')
     setTicket(ticketStamp())
@@ -628,7 +630,7 @@ export function GroceryPos({
                         }
                         const next = [bill, ...held].slice(0, 12)
                         setHeld(next)
-                        writeHeld(next)
+                        writeHeld(category, next)
                         setCart([])
                         setDiscount('0')
                         setSheet(null)
@@ -730,7 +732,7 @@ export function GroceryPos({
                           setDiscount(bill.discount)
                           const next = held.filter((row) => row.id !== bill.id)
                           setHeld(next)
-                          writeHeld(next)
+                          writeHeld(category, next)
                           setSheet('cart')
                         }}
                       >
@@ -845,7 +847,10 @@ export const CategoryPickLogos: Record<ShopCategory, string> = {
   pharmacy: pharmacyLogo,
   restaurant: restaurantLogo,
   bakery: bakeryLogo,
+  bubbletea: restaurantLogo,
   retail: retailLogo,
+  icecream: bakeryLogo,
+  hardware: retailLogo,
 }
 
 function ticketStamp(): string {
@@ -854,17 +859,17 @@ function ticketStamp(): string {
   return `${now.getFullYear()}${part(now.getMonth() + 1)}${part(now.getDate())}-${part(now.getHours())}${part(now.getMinutes())}${part(now.getSeconds())}`
 }
 
-function readHeld(): HeldBill[] {
+function readHeld(category: ShopCategory): HeldBill[] {
   try {
-    const parsed = JSON.parse(localStorage.getItem(HELD_KEY) || '[]') as HeldBill[]
+    const parsed = JSON.parse(localStorage.getItem(heldKey(category)) || '[]') as HeldBill[]
     return Array.isArray(parsed) ? parsed : []
   } catch {
     return []
   }
 }
 
-function writeHeld(bills: HeldBill[]) {
-  localStorage.setItem(HELD_KEY, JSON.stringify(bills))
+function writeHeld(category: ShopCategory, bills: HeldBill[]) {
+  localStorage.setItem(heldKey(category), JSON.stringify(bills))
 }
 
 function BagIcon() {

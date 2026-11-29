@@ -3,12 +3,15 @@ import { v5 as uuidv5 } from 'uuid'
 import { asNumber } from './format'
 
 export const SHOP_CATEGORIES = [
-  { id: 'grocery', label: 'Grocery' },
-  { id: 'textile', label: 'Textile' },
-  { id: 'pharmacy', label: 'Pharmacy' },
-  { id: 'restaurant', label: 'Restaurant' },
-  { id: 'bakery', label: 'Bakery' },
-  { id: 'retail', label: 'Retail' },
+  { id: 'grocery', label: 'Grocery', prefix: 'GS' },
+  { id: 'textile', label: 'Textile', prefix: 'TX' },
+  { id: 'pharmacy', label: 'Pharmacy', prefix: 'PH' },
+  { id: 'restaurant', label: 'Restaurant', prefix: 'RS' },
+  { id: 'bakery', label: 'Bakery', prefix: 'BK' },
+  { id: 'bubbletea', label: 'Bubble tea', prefix: 'BT' },
+  { id: 'retail', label: 'Retail', prefix: 'RT' },
+  { id: 'icecream', label: 'Ice cream', prefix: 'IC' },
+  { id: 'hardware', label: 'Hardware', prefix: 'HW' },
 ] as const
 
 export type ShopCategory = (typeof SHOP_CATEGORIES)[number]['id']
@@ -70,7 +73,10 @@ export type CompletedSale = {
   stockWarning: string
 }
 
-const BILL_PATTERN = /^MG-(\d+)(?:-[A-Z0-9]+)?$/
+function billPrefix(category: string): string {
+  const match = SHOP_CATEGORIES.find((item) => item.id === category)
+  return match ? match.prefix : 'MG'
+}
 
 export function money(amount: number, symbol: string): string {
   const value = Number.isFinite(amount) ? amount : 0
@@ -110,7 +116,7 @@ export function saleTotals(lines: CartLine[], taxRate: number, discount: number)
 
 export function qtyStep(unit: string): number {
   const normalized = unit.trim().toLowerCase()
-  if (['kg', 'g', 'l', 'liter', 'litre', 'lb', 'oz', 'ml'].includes(normalized)) return 0.1
+  if (['kg', 'g', 'l', 'liter', 'litre', 'lb', 'oz', 'ml', 'm', 'cm', 'yard'].includes(normalized)) return 0.1
   return 1
 }
 
@@ -155,11 +161,35 @@ const STARTERS: Record<ShopCategory, { color: string; groups: { category: string
       { category: 'Cakes', items: [['Butter cake', '450', 'slice'], ['Fish bun', '120', 'piece']] },
     ],
   },
+  bubbletea: {
+    color: '#00838F',
+    groups: [
+      { category: 'Milk tea', items: [['Classic milk tea', '650', 'cup'], ['Taro milk tea', '750', 'cup'], ['Brown sugar milk tea', '850', 'cup']] },
+      { category: 'Fruit tea', items: [['Passion fruit tea', '700', 'cup'], ['Lemon tea', '600', 'cup']] },
+      { category: 'Toppings', items: [['Pearls', '100', 'scoop'], ['Pudding', '120', 'scoop']] },
+    ],
+  },
   retail: {
     color: '#1A56A8',
     groups: [
       { category: 'Home', items: [['Notebook', '180', 'piece'], ['Pen', '50', 'piece']] },
       { category: 'Personal', items: [['Soap', '160', 'piece'], ['Shampoo', '480', 'bottle']] },
+    ],
+  },
+  icecream: {
+    color: '#EF6C00',
+    groups: [
+      { category: 'Scoops', items: [['Vanilla', '250', 'scoop'], ['Chocolate', '250', 'scoop'], ['Strawberry', '250', 'scoop']] },
+      { category: 'Cups', items: [['Cone', '80', 'piece'], ['Sundae cup', '450', 'cup']] },
+      { category: 'Drinks', items: [['Milkshake', '550', 'glass']] },
+    ],
+  },
+  hardware: {
+    color: '#455A64',
+    groups: [
+      { category: 'Fixings', items: [['Nails 1kg', '420', 'kg'], ['Screws box', '280', 'box']] },
+      { category: 'Paint', items: [['White paint 1L', '1450', 'L'], ['Brush', '350', 'piece']] },
+      { category: 'Building', items: [['Cement 50kg', '1850', 'bag']] },
     ],
   },
 }
@@ -413,15 +443,23 @@ export async function completeGrocerySale(
 }
 
 async function nextBill(client: SupabaseClient, storeId: string): Promise<string> {
+  const { data: store, error: storeError } = await client
+    .from('stores')
+    .select('category')
+    .eq('id', storeId)
+    .maybeSingle()
+  if (storeError) throw new Error(storeError.message)
+  const prefix = billPrefix(String(store?.category ?? ''))
+  const pattern = new RegExp(`^${prefix}-(\\d+)(?:-[A-Z0-9]+)?$`)
   const { data, error } = await client
     .from('orders')
     .select('local_id')
     .eq('store_id', storeId)
-    .like('local_id', 'MG-%')
+    .like('local_id', `${prefix}-%`)
   if (error) throw new Error(error.message)
   let max = 999
   for (const row of data ?? []) {
-    const match = BILL_PATTERN.exec(String(row.local_id || '').trim())
+    const match = pattern.exec(String(row.local_id || '').trim())
     if (!match) continue
     const n = Number(match[1])
     if (Number.isFinite(n) && n > max) max = n
@@ -429,7 +467,7 @@ async function nextBill(client: SupabaseClient, storeId: string): Promise<string
   const bytes = new Uint8Array(3)
   crypto.getRandomValues(bytes)
   const suffix = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('').toUpperCase()
-  return `MG-${max + 1}-${suffix}`
+  return `${prefix}-${max + 1}-${suffix}`
 }
 
 async function addCustomerSale(

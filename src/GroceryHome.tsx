@@ -59,14 +59,14 @@ const STORE_PICK = 'mentura-grocery-store'
 function catalogName(category: ShopCategory): string {
   if (category === 'textile') return 'Fabrics'
   if (category === 'pharmacy') return 'Medicines'
-  if (category === 'restaurant') return 'Menu'
+  if (category === 'restaurant' || category === 'bakery' || category === 'bubbletea' || category === 'icecream') return 'Menu'
   return 'Products'
 }
 
 function catalogIcon(category: ShopCategory): 'products' | 'fabrics' | 'medicines' | 'menu' {
   if (category === 'textile') return 'fabrics'
   if (category === 'pharmacy') return 'medicines'
-  if (category === 'restaurant' || category === 'bakery') return 'menu'
+  if (category === 'restaurant' || category === 'bakery' || category === 'bubbletea' || category === 'icecream') return 'menu'
   return 'products'
 }
 
@@ -127,7 +127,9 @@ export function GroceryHome({
         <nav className="grocery-nav" aria-label={`${sectionLabel} sections`}>
           <NavButton current={section} id="pos" label="POS" icon="pos" onOpen={open} />
           <NavButton current={section} id="products" label={catalog} icon={catalogIcon(category)} onOpen={open} />
-          <NavButton current={section} id="buying" label="Procurement" icon="buy" onOpen={open} />
+          {category === 'restaurant' ? null : (
+            <NavButton current={section} id="buying" label="Procurement" icon="buy" onOpen={open} />
+          )}
           <NavButton current={section} id="orders" label="Orders" icon="orders" onOpen={open} />
           <NavButton current={section} id="customers" label="Customers" icon="customers" onOpen={open} />
           <NavButton current={section} id="reports" label="Reports" icon="reports" onOpen={open} />
@@ -164,7 +166,7 @@ export function GroceryHome({
             onChanged={() => setRevision((value) => value + 1)}
           />
         ) : null}
-        {section === 'buying' && store ? (
+        {section === 'buying' && store && category !== 'restaurant' ? (
           <BuyingPane client={client} store={store} onChanged={() => setRevision((value) => value + 1)} />
         ) : null}
         {section === 'orders' && store ? (
