@@ -56,6 +56,18 @@ type Section = 'pos' | 'products' | 'buying' | 'orders' | 'customers' | 'reports
 
 const STORE_PICK = 'mentura-grocery-store'
 
+const THEME: Record<ShopCategory, string> = {
+  grocery: '#2e7d32',
+  textile: '#3949ab',
+  pharmacy: '#0d6e6e',
+  restaurant: '#9e2a2b',
+  bakery: '#9e2a2b',
+  bubbletea: '#00838f',
+  retail: '#1a56a8',
+  icecream: '#F36B00',
+  hardware: '#455a64',
+}
+
 function catalogName(category: ShopCategory): string {
   if (category === 'textile') return 'Fabrics'
   if (category === 'pharmacy') return 'Medicines'
@@ -88,17 +100,15 @@ export function GroceryHome({
   const [error, setError] = useState('')
   const [revision, setRevision] = useState(0)
   const [moreOpen, setMoreOpen] = useState(false)
-  const ice = category === 'icecream'
 
   useEffect(() => {
-    if (!ice) return
     const meta = document.querySelector('meta[name="theme-color"]')
     const previous = meta?.getAttribute('content')
-    meta?.setAttribute('content', '#F36B00')
+    meta?.setAttribute('content', THEME[category])
     return () => {
       if (previous) meta?.setAttribute('content', previous)
     }
-  }, [ice])
+  }, [category])
 
   useEffect(() => {
     let active = true
@@ -159,15 +169,14 @@ export function GroceryHome({
         </button>
       </aside>
       <div className="grocery-home-main">
-      {ice ? (
         <header className="ice-top">
           <img src={logo} alt="Mentura POS" />
           <div>
-            <strong>{store?.name || 'Ice cream'}</strong>
+            <strong>{store?.name || sectionLabel}</strong>
             <span>{accountName || 'Cashier'}</span>
           </div>
           <span className="ice-avatar" title={accountName || 'Cashier'}>
-            {(accountName || 'I').slice(0, 1).toUpperCase()}
+            {(accountName || sectionLabel).slice(0, 1).toUpperCase()}
           </span>
           <button type="button" className="ice-menu" aria-label="Open menu" onClick={() => setMoreOpen(true)}>
             <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -175,7 +184,6 @@ export function GroceryHome({
             </svg>
           </button>
         </header>
-      ) : null}
       <div className="grocery-home-body">
         {section === 'pos' ? (
           <GroceryPos
@@ -216,8 +224,7 @@ export function GroceryHome({
         ) : null}
       </div>
       </div>
-      {ice ? (
-        <nav className="ice-tabs" aria-label="Ice cream sections">
+        <nav className="ice-tabs" aria-label={`${sectionLabel} sections`}>
           <button type="button" className={section === 'pos' ? 'on' : ''} onClick={() => open('pos')}>
             <NavGlyph name="pos" />
             POS
@@ -227,8 +234,8 @@ export function GroceryHome({
             Orders
           </button>
           <button type="button" className={section === 'products' ? 'on' : ''} onClick={() => open('products')}>
-            <NavGlyph name="menu" />
-            Menu
+            <NavGlyph name={catalogIcon(category)} />
+            {catalog}
           </button>
           <button type="button" className={section === 'reports' ? 'on' : ''} onClick={() => open('reports')}>
             <NavGlyph name="reports" />
@@ -239,12 +246,15 @@ export function GroceryHome({
             More
           </button>
         </nav>
-      ) : null}
-      {ice && moreOpen ? (
+      {moreOpen ? (
         <div className="ice-more" role="dialog" aria-label="More sections">
           <button type="button" onClick={() => open('customers')}>Customers</button>
-          <button type="button" onClick={() => open('buying')}>Procurement</button>
-          <button type="button" onClick={() => open('buying')}>Suppliers</button>
+          {category === 'restaurant' ? null : (
+            <>
+              <button type="button" onClick={() => open('buying')}>Procurement</button>
+              <button type="button" onClick={() => open('buying')}>Suppliers</button>
+            </>
+          )}
           <button type="button" onClick={() => open('assistant')}>AI Assistant</button>
           <button type="button" onClick={() => open('settings')}>Settings</button>
           <button type="button" onClick={() => open('contact')}>Contact Us</button>
