@@ -1696,6 +1696,7 @@ function ReportsPane({ client, store }: { client: SupabaseClient; store: Grocery
       loadDeskProducts(client, store.id),
     ])
       .then(([nextSummary, nextLow, nextVoids, nextCredit, products]) => {
+        setError('')
         setSummary(nextSummary)
         setLow(nextLow)
         setVoids(nextVoids)

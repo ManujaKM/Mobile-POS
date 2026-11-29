@@ -7,8 +7,9 @@ const STORAGE_KEY = 'mentura-local-pos'
 const LOCAL_USER = 'local-till'
 
 type Filter =
-  | { kind: 'eq' | 'gte' | 'lt' | 'like'; column: string; value: unknown }
+  | { kind: 'eq' | 'neq' | 'gt' | 'gte' | 'lt' | 'lte' | 'like'; column: string; value: unknown }
   | { kind: 'in'; column: string; value: unknown[] }
+  | { kind: 'notnull'; column: string }
 
 function readTables(): Tables {
   try {
@@ -31,8 +32,19 @@ function same(left: unknown, right: unknown): boolean {
   return String(left) === String(right)
 }
 
+function asNumber(value: unknown): number | null {
+  if (typeof value === 'number' && Number.isFinite(value)) return value
+  if (typeof value === 'string' && value.trim() !== '') {
+    const parsed = Number(value)
+    if (Number.isFinite(parsed)) return parsed
+  }
+  return null
+}
+
 function compare(left: unknown, right: unknown): number {
-  if (typeof left === 'number' && typeof right === 'number') return left - right
+  const leftNumber = asNumber(left)
+  const rightNumber = asNumber(right)
+  if (leftNumber != null && rightNumber != null) return leftNumber - rightNumber
   return String(left ?? '').localeCompare(String(right ?? ''))
 }
 
@@ -44,9 +56,13 @@ function like(value: unknown, pattern: string): boolean {
 function matches(row: Row, filter: Filter): boolean {
   const value = row[filter.column]
   if (filter.kind === 'eq') return same(value, filter.value)
+  if (filter.kind === 'neq') return !same(value, filter.value)
   if (filter.kind === 'in') return filter.value.some((item) => same(value, item))
   if (filter.kind === 'like') return like(value, String(filter.value ?? ''))
+  if (filter.kind === 'notnull') return value != null
+  if (filter.kind === 'gt') return compare(value, filter.value) > 0
   if (filter.kind === 'gte') return compare(value, filter.value) >= 0
+  if (filter.kind === 'lte') return compare(value, filter.value) <= 0
   return compare(value, filter.value) < 0
 }
 
@@ -92,6 +108,16 @@ class LocalQuery {
     return this
   }
 
+  neq(column: string, value: unknown): this {
+    this.filters.push({ kind: 'neq', column, value })
+    return this
+  }
+
+  gt(column: string, value: unknown): this {
+    this.filters.push({ kind: 'gt', column, value })
+    return this
+  }
+
   gte(column: string, value: unknown): this {
     this.filters.push({ kind: 'gte', column, value })
     return this
@@ -99,6 +125,21 @@ class LocalQuery {
 
   lt(column: string, value: unknown): this {
     this.filters.push({ kind: 'lt', column, value })
+    return this
+  }
+
+  lte(column: string, value: unknown): this {
+    this.filters.push({ kind: 'lte', column, value })
+    return this
+  }
+
+  not(column: string, operator: string, value: unknown): this {
+    if (operator === 'is' && value == null) this.filters.push({ kind: 'notnull', column })
+    else if (operator === 'eq') this.filters.push({ kind: 'neq', column, value })
+    else if (operator === 'gt') this.filters.push({ kind: 'lte', column, value })
+    else if (operator === 'gte') this.filters.push({ kind: 'lt', column, value })
+    else if (operator === 'lt') this.filters.push({ kind: 'gte', column, value })
+    else if (operator === 'lte') this.filters.push({ kind: 'gt', column, value })
     return this
   }
 
