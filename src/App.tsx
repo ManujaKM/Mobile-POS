@@ -42,9 +42,9 @@ import {
 import { formatWhen, periodWindow, todayYmd, type PeriodKind, type TimeWindow } from './time'
 import { downloadText, salesReportCsv, salesReportFilename } from './reportFile'
 import { WaveChart } from './WaveChart'
+import { clearShopSession, readShopSession, writeShopSession, type ShopSession } from './accounts'
 import { GroceryHome } from './GroceryHome'
-import { CategoryPick } from './GroceryPos'
-import type { ShopCategory } from './grocery'
+import { ShopSignIn } from './ShopSignIn'
 import { Buying, Cash, Counts, Expiry, Promotions } from './ops'
 
 type Tab =
@@ -102,11 +102,23 @@ export function App() {
 }
 
 function ShopHome({ client }: { client: SupabaseClient }) {
-  const [category, setCategory] = useState<ShopCategory | null>(null)
+  const [account, setAccount] = useState<ShopSession | null>(() => readShopSession())
   const [screen, setScreen] = useState<'pos' | 'portal'>('pos')
-  const leave = () => setCategory(null)
-  if (!category) {
-    return <CategoryPick client={client} onChoose={setCategory} />
+  function leave() {
+    clearShopSession()
+    setAccount(null)
+    setScreen('pos')
+  }
+  if (!account) {
+    return (
+      <ShopSignIn
+        client={client}
+        onSignedIn={(next) => {
+          writeShopSession(next)
+          setAccount(next)
+        }}
+      />
+    )
   }
   if (screen === 'portal') {
     return (
@@ -114,11 +126,19 @@ function ShopHome({ client }: { client: SupabaseClient }) {
         <button type="button" className="portal-back" onClick={() => setScreen('pos')}>
           Back to till
         </button>
-        <Dashboard client={client} email="" onSignOut={leave} />
+        <Dashboard client={client} email={account.name} onSignOut={leave} />
       </div>
     )
   }
-  return <GroceryHome client={client} category={category} onSignOut={leave} onOpenPortal={() => setScreen('portal')} />
+  return (
+    <GroceryHome
+      client={client}
+      category={account.category}
+      accountName={account.name}
+      onSignOut={leave}
+      onOpenPortal={() => setScreen('portal')}
+    />
+  )
 }
 
 function currentLogo() {
@@ -310,7 +330,7 @@ function Dashboard({
                 </p>
               ) : null}
               <button type="button" className="more-signout" onClick={onSignOut}>
-                Switch category
+                Sign out
               </button>
             </div>
           </div>
@@ -322,7 +342,7 @@ function Dashboard({
             </p>
           ) : null}
           <button type="button" className="ghost" onClick={onSignOut}>
-            Switch category
+            Sign out
           </button>
         </div>
       </aside>

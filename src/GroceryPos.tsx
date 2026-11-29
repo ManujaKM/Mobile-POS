@@ -8,13 +8,13 @@ import retailLogo from './assets/retail-logo.png'
 import textileLogo from './assets/textile-logo.png'
 import {
   completeGrocerySale,
-  createGroceryShop,
   isWeighed,
   linePrice,
   lineSubtotal,
   loadGroceryCatalog,
   loadGroceryStores,
   money,
+  storesForCategory,
   qtyLabel,
   qtyStep,
   round3,
@@ -92,9 +92,10 @@ export function GroceryPos({
     loadGroceryStores(client)
       .then((rows) => {
         if (!active) return
-        setStores(rows)
+        const mine = storesForCategory(rows, category)
+        setStores(mine)
         const saved = localStorage.getItem(STORE_PICK) || readRememberedStore(true)
-        const chosen = rows.find((row) => row.id === saved) ?? (rows.length === 1 ? rows[0] : null)
+        const chosen = mine.find((row) => row.id === saved) ?? (mine.length === 1 ? mine[0] : null)
         if (chosen) setStoreId(chosen.id)
       })
       .catch((err: unknown) => {
@@ -105,7 +106,7 @@ export function GroceryPos({
     return () => {
       active = false
     }
-  }, [client])
+  }, [client, category])
 
   useEffect(() => {
     if (!storeId) return
@@ -261,7 +262,7 @@ export function GroceryPos({
       <main className="grocery-gate">
         <section>
           <h1>{stores.length === 0 ? 'No shop yet' : 'Choose a shop'}</h1>
-          <p>{stores.length === 0 ? 'The shop could not be opened. Switch category and try again.' : 'This till has more than one shop.'}</p>
+          <p>{stores.length === 0 ? 'The shop could not be opened. Sign out and try again.' : 'This till has more than one shop.'}</p>
           {loadError ? <p className="g-error">{loadError}</p> : null}
           {stores.map((row) => (
             <button key={row.id} type="button" className="g-pay" onClick={() => setStoreId(row.id)}>
@@ -269,7 +270,7 @@ export function GroceryPos({
             </button>
           ))}
           <button type="button" className="grocery-link" onClick={onSignOut}>
-            Switch category
+            Sign out
           </button>
         </section>
       </main>
@@ -348,7 +349,7 @@ export function GroceryPos({
             Portal
           </button>
           <button type="button" className="grocery-link" onClick={onSignOut}>
-            Switch category
+            Sign out
           </button>
         </div>
       </header>
@@ -835,49 +836,6 @@ export function GroceryPos({
         </div>
       ) : null}
     </div>
-  )
-}
-
-export function CategoryPick({
-  client,
-  onChoose,
-}: {
-  client: SupabaseClient
-  onChoose: (category: ShopCategory) => void
-}) {
-  const [busy, setBusy] = useState<ShopCategory | null>(null)
-  const [error, setError] = useState('')
-
-  async function choose(category: ShopCategory) {
-    setBusy(category)
-    setError('')
-    try {
-      const storeId = await createGroceryShop(client, shopTitle(category), category)
-      localStorage.setItem(STORE_PICK, storeId)
-      writeRememberedStore(storeId, true)
-      onChoose(category)
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Could not open that category')
-      setBusy(null)
-    }
-  }
-
-  return (
-    <main className="category-pick">
-      <header>
-        <h1>Choose your category</h1>
-        <p>Pick the kind of shop you are opening. You can switch category later.</p>
-      </header>
-      {error ? <p className="g-error">{error}</p> : null}
-      <div className="category-grid">
-        {SHOP_CATEGORIES.map((item) => (
-          <button key={item.id} type="button" className="category-card" disabled={busy !== null} onClick={() => void choose(item.id)}>
-            <img src={CategoryPickLogos[item.id]} alt="" />
-            <span>{busy === item.id ? 'Opening…' : item.label}</span>
-          </button>
-        ))}
-      </div>
-    </main>
   )
 }
 

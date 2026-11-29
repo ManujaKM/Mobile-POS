@@ -30,6 +30,10 @@ export function shopCategory(value: string): ShopCategory {
   return match ? match.id : 'grocery'
 }
 
+export function storesForCategory(rows: GroceryStore[], category: ShopCategory): GroceryStore[] {
+  return rows.filter((row) => row.category === category)
+}
+
 export type GroceryCategory = {
   localId: string
   name: string

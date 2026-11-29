@@ -485,6 +485,40 @@
   margin: 18px auto 0;
 }
 
+.shop-sign-in {
+  --brand: #090173;
+  width: min(420px, 100%);
+  margin: 8vh auto 0;
+  display: grid;
+  gap: 12px;
+  padding: 22px 18px 18px;
+  border: 1px solid #e6eaf0;
+  border-radius: 16px;
+  background: #fff;
+}
+
+.shop-sign-in img {
+  width: min(100%, 220px);
+  height: 48px;
+  margin: 0 auto;
+  object-fit: contain;
+}
+
+.shop-sign-in h1,
+.shop-sign-in p {
+  margin: 0;
+}
+
+.shop-sign-in p {
+  color: #616161;
+}
+
+.shop-sign-in label {
+  display: grid;
+  gap: 6px;
+  font-weight: 650;
+}
+
 .g-error {
   margin: 0;
   color: #b71c1c;

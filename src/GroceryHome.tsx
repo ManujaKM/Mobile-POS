@@ -47,7 +47,7 @@ import {
   type DeskShift,
   type DeskSupplier,
 } from './groceryDesk'
-import { loadGroceryCatalog, loadGroceryStores, money, SHOP_CATEGORIES, type GroceryCategory, type GroceryStore, type ShopCategory } from './grocery'
+import { loadGroceryCatalog, loadGroceryStores, money, SHOP_CATEGORIES, storesForCategory, type GroceryCategory, type GroceryStore, type ShopCategory } from './grocery'
 import { readRememberedStore, writeRememberedStore } from './prefs'
 import { formatWhen, periodWindow, todayYmd } from './time'
 import './grocery.css'
@@ -75,11 +75,13 @@ export function GroceryHome({
   onSignOut,
   onOpenPortal,
   category = 'grocery',
+  accountName = '',
 }: {
   client: SupabaseClient
   onSignOut: () => void
   onOpenPortal: () => void
   category?: ShopCategory
+  accountName?: string
 }) {
   const [section, setSection] = useState<Section>('pos')
   const [store, setStore] = useState<GroceryStore | null>(null)
@@ -92,7 +94,8 @@ export function GroceryHome({
       .then((rows) => {
         if (!active) return
         const saved = localStorage.getItem(STORE_PICK) || readRememberedStore(true)
-        const chosen = rows.find((row) => row.id === saved) ?? rows[0] ?? null
+        const mine = storesForCategory(rows, category)
+        const chosen = mine.find((row) => row.id === saved) ?? mine[0] ?? null
         setStore(chosen)
         if (chosen) {
           localStorage.setItem(STORE_PICK, chosen.id)
@@ -105,7 +108,7 @@ export function GroceryHome({
     return () => {
       active = false
     }
-  }, [client, revision])
+  }, [client, category, revision])
 
   function open(next: Section) {
     setSection(next)
@@ -135,8 +138,8 @@ export function GroceryHome({
         <button type="button" className="grocery-switch" onClick={onSignOut}>
           <NavGlyph name="switch" />
           <span>
-            <strong>Shop</strong>
-            Switch category
+            <strong>{accountName || 'Shop'}</strong>
+            Sign out
           </span>
         </button>
       </aside>
