@@ -87,6 +87,18 @@ export function GroceryHome({
   const [store, setStore] = useState<GroceryStore | null>(null)
   const [error, setError] = useState('')
   const [revision, setRevision] = useState(0)
+  const [moreOpen, setMoreOpen] = useState(false)
+  const ice = category === 'icecream'
+
+  useEffect(() => {
+    if (!ice) return
+    const meta = document.querySelector('meta[name="theme-color"]')
+    const previous = meta?.getAttribute('content')
+    meta?.setAttribute('content', '#F36B00')
+    return () => {
+      if (previous) meta?.setAttribute('content', previous)
+    }
+  }, [ice])
 
   useEffect(() => {
     let active = true
@@ -111,6 +123,7 @@ export function GroceryHome({
   }, [client, category, revision])
 
   function open(next: Section) {
+    setMoreOpen(false)
     setSection(next)
   }
 
@@ -145,6 +158,24 @@ export function GroceryHome({
           </span>
         </button>
       </aside>
+      <div className="grocery-home-main">
+      {ice ? (
+        <header className="ice-top">
+          <img src={logo} alt="Mentura POS" />
+          <div>
+            <strong>{store?.name || 'Ice cream'}</strong>
+            <span>{accountName || 'Cashier'}</span>
+          </div>
+          <span className="ice-avatar" title={accountName || 'Cashier'}>
+            {(accountName || 'I').slice(0, 1).toUpperCase()}
+          </span>
+          <button type="button" className="ice-menu" aria-label="Open menu" onClick={() => setMoreOpen(true)}>
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path fill="currentColor" d="M4 7h16v2H4V7zm0 4h16v2H4v-2zm0 4h16v2H4v-2z" />
+            </svg>
+          </button>
+        </header>
+      ) : null}
       <div className="grocery-home-body">
         {section === 'pos' ? (
           <GroceryPos
@@ -184,6 +215,42 @@ export function GroceryHome({
           />
         ) : null}
       </div>
+      </div>
+      {ice ? (
+        <nav className="ice-tabs" aria-label="Ice cream sections">
+          <button type="button" className={section === 'pos' ? 'on' : ''} onClick={() => open('pos')}>
+            <NavGlyph name="pos" />
+            POS
+          </button>
+          <button type="button" className={section === 'orders' ? 'on' : ''} onClick={() => open('orders')}>
+            <NavGlyph name="orders" />
+            Orders
+          </button>
+          <button type="button" className={section === 'products' ? 'on' : ''} onClick={() => open('products')}>
+            <NavGlyph name="menu" />
+            Menu
+          </button>
+          <button type="button" className={section === 'reports' ? 'on' : ''} onClick={() => open('reports')}>
+            <NavGlyph name="reports" />
+            Reports
+          </button>
+          <button type="button" className={moreOpen ? 'on' : ''} onClick={() => setMoreOpen((open) => !open)}>
+            <NavGlyph name="settings" />
+            More
+          </button>
+        </nav>
+      ) : null}
+      {ice && moreOpen ? (
+        <div className="ice-more" role="dialog" aria-label="More sections">
+          <button type="button" onClick={() => open('customers')}>Customers</button>
+          <button type="button" onClick={() => open('buying')}>Procurement</button>
+          <button type="button" onClick={() => open('buying')}>Suppliers</button>
+          <button type="button" onClick={() => open('assistant')}>AI Assistant</button>
+          <button type="button" onClick={() => open('settings')}>Settings</button>
+          <button type="button" onClick={() => open('contact')}>Contact Us</button>
+          <button type="button" className="ice-more-out" onClick={onSignOut}>Sign out</button>
+        </div>
+      ) : null}
     </div>
   )
 }

@@ -67,12 +67,13 @@
 
 .grocery[data-category='icecream'],
 .grocery-home[data-category='icecream'] {
-  --brand: #ef6c00;
+  --brand: #f36b00;
   --brand-dark: #c43e00;
-  --brand-soft: #fff3e0;
+  --brand-soft: #fff1e4;
   --line: #f0d7c0;
-  --page: #fffaf5;
+  --page: #fff6ee;
   --header-line: #f3e4d4;
+  --ink: #2a241f;
 }
 
 .grocery[data-category='hardware'],
@@ -624,6 +625,14 @@
   flex-direction: column;
   background: color-mix(in srgb, var(--brand-soft) 70%, #fff);
   border-right: 1px solid var(--line);
+}
+
+.grocery-home-main {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
 }
 
 .grocery-home-body {
@@ -1783,5 +1792,376 @@
 @media (max-width: 900px) {
   .report-kpis {
     grid-template-columns: 1fr 1fr;
+  }
+}
+
+.ice-top,
+.ice-tabs,
+.ice-cart-bar,
+.ice-cart-close,
+.ice-more {
+  display: none;
+}
+
+.ice-scan-open,
+.ice-clear {
+  border: 0;
+  background: var(--brand-soft);
+  color: var(--brand-dark);
+  font-weight: 700;
+  min-height: 44px;
+  border-radius: 999px;
+}
+
+.grocery[data-category='icecream'] .ice-scan-open {
+  margin: 0 14px 8px auto;
+  padding: 0 16px;
+}
+
+.grocery[data-category='icecream'] .ice-clear {
+  position: absolute;
+  right: 22px;
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 0 12px;
+}
+
+.grocery[data-category='icecream'] .ice-unit {
+  color: #6d6258;
+  font-size: 0.78rem;
+}
+
+.grocery[data-category='icecream'] .g-card {
+  border: 1px solid #f3e2d2;
+  transition: transform 0.12s ease;
+}
+
+.grocery[data-category='icecream'] .g-card:active {
+  transform: scale(0.98);
+}
+
+.grocery[data-category='icecream'] .g-card.ice-picked {
+  outline: 2px solid var(--brand);
+}
+
+.ice-picked-qty {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  min-width: 28px;
+  min-height: 28px;
+  display: grid;
+  place-items: center;
+  border-radius: 999px;
+  background: #f36b00;
+  color: #fff;
+  font-weight: 800;
+}
+
+.grocery[data-category='icecream'] .g-art {
+  position: relative;
+}
+
+.ice-scan {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  padding: 16px 16px calc(16px + env(safe-area-inset-bottom));
+  background: #fff6ee;
+  overflow: auto;
+}
+
+.ice-scan header,
+.ice-scan-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.ice-scan h2 {
+  margin: 0;
+}
+
+.ice-scan header button,
+.ice-scan-actions button {
+  min-height: 44px;
+  border: 0;
+  border-radius: 12px;
+  background: #fff;
+  color: #c43e00;
+  font-weight: 700;
+}
+
+.ice-scan video {
+  width: 100%;
+  max-height: 42vh;
+  border-radius: 16px;
+  background: #1a1a1a;
+  object-fit: cover;
+}
+
+.ice-scan p {
+  margin: 0;
+  color: #5c5148;
+}
+
+@media (max-width: 767px) {
+  .grocery-home[data-category='icecream'] {
+    background: #fff6ee;
+  }
+
+  .grocery-home[data-category='icecream'] .grocery-side {
+    display: none;
+  }
+
+  .grocery-home[data-category='icecream'] .ice-top {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 56px;
+    padding: calc(6px + env(safe-area-inset-top)) 12px 6px;
+    background: #fff;
+    border-bottom: 1px solid #f3e2d2;
+  }
+
+  .grocery-home[data-category='icecream'] .ice-top img {
+    height: 28px;
+    width: auto;
+  }
+
+  .grocery-home[data-category='icecream'] .ice-top div {
+    min-width: 0;
+    display: grid;
+  }
+
+  .grocery-home[data-category='icecream'] .ice-top strong,
+  .grocery-home[data-category='icecream'] .ice-top span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .grocery-home[data-category='icecream'] .ice-top span {
+    color: #7a6e64;
+    font-size: 0.78rem;
+  }
+
+  .ice-avatar {
+    width: 36px;
+    height: 36px;
+    display: grid;
+    place-items: center;
+    border-radius: 50%;
+    background: #fff1e4;
+    color: #c43e00;
+    font-weight: 800;
+  }
+
+  .ice-menu {
+    width: 44px;
+    height: 44px;
+    display: grid;
+    place-items: center;
+    border: 0;
+    border-radius: 12px;
+    background: transparent;
+    color: #2a241f;
+  }
+
+  .ice-menu svg {
+    width: 22px;
+    height: 22px;
+  }
+
+  .grocery-home[data-category='icecream'] .ice-tabs {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 45;
+    display: grid;
+    grid-template-columns: repeat(5, 1fr);
+    min-height: 64px;
+    padding-bottom: env(safe-area-inset-bottom);
+    background: #fff;
+    border-top: 1px solid #f3e2d2;
+  }
+
+  .grocery-home[data-category='icecream'] .ice-tabs button {
+    min-height: 44px;
+    display: grid;
+    justify-items: center;
+    align-content: center;
+    gap: 2px;
+    border: 0;
+    background: transparent;
+    color: #7a6e64;
+    font-size: 0.72rem;
+    font-weight: 700;
+  }
+
+  .grocery-home[data-category='icecream'] .ice-tabs button svg {
+    width: 22px;
+    height: 22px;
+  }
+
+  .grocery-home[data-category='icecream'] .ice-tabs button.on {
+    color: #f36b00;
+  }
+
+  .grocery-home[data-category='icecream'] .ice-more {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: calc(72px + env(safe-area-inset-bottom));
+    z-index: 50;
+    display: grid;
+    gap: 8px;
+    padding: 12px;
+    border-radius: 16px;
+    background: #fff;
+    border: 1px solid #f3e2d2;
+    box-shadow: 0 12px 32px rgba(42, 36, 31, 0.16);
+  }
+
+  .grocery-home[data-category='icecream'] .ice-more button {
+    min-height: 44px;
+    border: 0;
+    border-radius: 12px;
+    background: #fff6ee;
+    color: #2a241f;
+    font-weight: 700;
+    text-align: left;
+    padding: 0 14px;
+  }
+
+  .grocery-home[data-category='icecream'] .ice-more-out {
+    background: #fff !important;
+    color: #c43e00 !important;
+  }
+
+  .grocery[data-category='icecream'] .pos-order {
+    display: none;
+  }
+
+  .grocery[data-category='icecream'] .pos-order.ice-cart-open {
+    display: flex;
+    position: fixed;
+    inset: 0 0 calc(64px + env(safe-area-inset-bottom)) 0;
+    width: auto;
+    z-index: 40;
+  }
+
+  .grocery[data-category='icecream'] .ice-cart-close {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    margin-left: auto;
+    border: 0;
+    background: transparent;
+    color: #c43e00;
+    font-weight: 800;
+  }
+
+  .grocery[data-category='icecream'] .ice-cart-bar {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: calc(72px + env(safe-area-inset-bottom));
+    z-index: 35;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    min-height: 52px;
+    padding: 8px 8px 8px 14px;
+    border: 0;
+    border-radius: 16px;
+    background: #2a241f;
+    color: #fff;
+    box-shadow: 0 8px 24px rgba(42, 36, 31, 0.24);
+  }
+
+  .grocery[data-category='icecream'] .ice-cart-bar strong {
+    margin-right: auto;
+  }
+
+  .grocery[data-category='icecream'] .ice-cart-bar em {
+    min-height: 36px;
+    display: grid;
+    place-items: center;
+    padding: 0 12px;
+    border-radius: 12px;
+    background: #f36b00;
+    font-style: normal;
+    font-weight: 800;
+  }
+
+  .grocery[data-category='icecream'].grocery-docked .grocery-grid,
+  .grocery-home[data-category='icecream'] .grocery-desk {
+    padding-bottom: 140px;
+  }
+
+  .grocery[data-category='icecream'] .grocery-chips button,
+  .grocery[data-category='icecream'] .g-stepper button,
+  .grocery[data-category='icecream'] .pos-charge {
+    min-height: 44px;
+  }
+}
+
+@media (max-width: 767px) and (orientation: landscape) {
+  .grocery[data-category='icecream'] .grocery-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 768px) and (max-width: 1023px) {
+  .grocery-home[data-category='icecream'] .grocery-side {
+    width: 84px;
+  }
+
+  .grocery-home[data-category='icecream'] .grocery-side-logo {
+    padding-inline: 10px;
+  }
+
+  .grocery-home[data-category='icecream'] .grocery-nav button {
+    justify-content: center;
+    font-size: 0;
+    padding: 8px;
+  }
+
+  .grocery-home[data-category='icecream'] .grocery-switch span {
+    display: none;
+  }
+
+  .grocery-home[data-category='icecream'] .pos-order {
+    width: 300px;
+  }
+}
+
+@media (min-width: 1024px) {
+  .grocery-home[data-category='icecream'] .pos-order {
+    width: 380px;
+  }
+}
+
+@media print {
+  body * {
+    visibility: hidden;
+  }
+
+  .g-done,
+  .g-done * {
+    visibility: visible;
+  }
+
+  .g-done {
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
   }
 }

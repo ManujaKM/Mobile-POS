@@ -1,0 +1,18 @@
+{
+  "name": "Mentura POS",
+  "short_name": "Mentura POS",
+  "description": "Mentura POS for phone, tablet, and desktop.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#FFF6EE",
+  "theme_color": "#F36B00",
+  "icons": [
+    {
+      "src": "/icon.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any"
+    }
+  ]
+}

@@ -29,6 +29,7 @@ import {
   type ShopCategory,
 } from './grocery'
 import { loadPeriodSummary } from './data'
+import { IceScan } from './IceScan'
 import { loadDeskCustomers, loadOpenShift, openDeskShift, recordCashMove, type DeskCustomer, type DeskShift } from './groceryDesk'
 import { readRememberedStore, writeRememberedStore } from './prefs'
 import { periodWindow } from './time'
@@ -88,6 +89,9 @@ export function GroceryPos({
   const [cashKind, setCashKind] = useState<'paid_in' | 'paid_out'>('paid_in')
   const [cashAmount, setCashAmount] = useState('')
   const [showCustomers, setShowCustomers] = useState(false)
+  const [mobileCart, setMobileCart] = useState(false)
+  const [scanning, setScanning] = useState(false)
+  const ice = category === 'icecream'
 
   useEffect(() => {
     let active = true
@@ -221,8 +225,25 @@ export function GroceryPos({
     setQuery('')
   }
 
+  function applyScan(code: string) {
+    const needle = code.trim().toLowerCase()
+    setScanning(false)
+    if (!needle) return
+    const match = products.find(
+      (product) => product.barcode.trim().toLowerCase() === needle || product.name.trim().toLowerCase() === needle,
+    )
+    if (!match) {
+      setQuery(code.trim())
+      setError('No product matches that barcode')
+      return
+    }
+    setQuery('')
+    setError('')
+    addProduct(match)
+  }
+
   async function pay() {
-    if (!store) return
+    if (!store || busy) return
     setBusy(true)
     setError('')
     try {
@@ -237,6 +258,7 @@ export function GroceryPos({
         customerId || undefined,
       )
       setReceipt(sale)
+      setMobileCart(false)
       setCart([])
       setDiscount('0')
       setTicket(ticketStamp())
@@ -370,8 +392,19 @@ export function GroceryPos({
           onChange={(event) => setQuery(event.target.value)}
           onKeyDown={(event) => onSearchKey(event.key)}
         />
-        <span className="scan-mark" aria-hidden="true">⌗</span>
+        {ice && query ? (
+          <button type="button" className="ice-clear" onClick={() => setQuery('')}>
+            Clear
+          </button>
+        ) : (
+          <span className="scan-mark" aria-hidden="true">⌗</span>
+        )}
       </label>
+      {ice ? (
+        <button type="button" className="ice-scan-open" onClick={() => setScanning(true)}>
+          Scan barcode
+        </button>
+      ) : null}
 
       {categories.length > 0 ? (
         <div className="grocery-chips">
@@ -404,11 +437,12 @@ export function GroceryPos({
         {visible.map((product) => {
           const out = product.stockQty <= 0
           const low = !out && product.reorderPoint > 0 && product.stockQty <= product.reorderPoint
+          const picked = cart.find((line) => line.product.id === product.id)
           return (
             <button
               key={product.id}
               type="button"
-              className={out ? 'g-card off' : 'g-card'}
+              className={out ? 'g-card off' : picked ? 'g-card ice-picked' : 'g-card'}
               disabled={out}
               onClick={() => addProduct(product)}
             >
@@ -420,9 +454,11 @@ export function GroceryPos({
                     Low: {qtyLabel(product.stockQty)} {product.unit}
                   </span>
                 ) : null}
+                {ice && picked ? <span className="ice-picked-qty">{qtyLabel(picked.qty)}</span> : null}
               </span>
               <span className="g-meta">
                 <span className="g-name">{product.name}</span>
+                {ice ? <span className="ice-unit">{product.unit} · {out ? 'Out' : `${qtyLabel(product.stockQty)} in stock`}</span> : null}
                 <span className="g-price">{money(product.price, symbol)}</span>
               </span>
             </button>
@@ -431,10 +467,15 @@ export function GroceryPos({
       </div>
       </div>
       {docked ? (
-        <aside className="pos-order">
+        <aside className={mobileCart ? 'pos-order ice-cart-open' : 'pos-order'}>
           <header className="pos-order-head">
             <h2>Current Order</h2>
             <p>{ticket}</p>
+            {ice ? (
+              <button type="button" className="ice-cart-close" onClick={() => setMobileCart(false)}>
+                Close
+              </button>
+            ) : null}
           </header>
           <div className="pos-order-actions">
             <button type="button" disabled={cart.length === 0} onClick={holdBill}>Hold</button>
@@ -443,6 +484,7 @@ export function GroceryPos({
               type="button"
               disabled={cart.length === 0}
               onClick={() => {
+                if (ice && cart.length > 0 && !window.confirm('Clear this order?')) return
                 setCart([])
                 setDiscount('0')
                 setTicket(ticketStamp())
@@ -509,6 +551,14 @@ export function GroceryPos({
         </aside>
       ) : null}
       </div>
+
+      {ice ? (
+        <button type="button" className="ice-cart-bar" onClick={() => setMobileCart(true)}>
+          <span>{itemCount} {itemCount === 1 ? 'item' : 'items'}</span>
+          <strong>{money(totals.total, symbol)}</strong>
+          <em>{cart.length === 0 ? 'Cart' : 'View cart'}</em>
+        </button>
+      ) : null}
 
       {docked ? null : (
       <button type="button" className="grocery-order" onClick={() => setSheet('cart')}>
@@ -678,7 +728,7 @@ export function GroceryPos({
                 <div className="g-methods wrap">
                   {(['cash', 'card', 'upi', 'credit'] as PayMethod[]).map((item) => (
                     <button key={item} type="button" className={item === method ? 'on' : ''} onClick={() => setMethod(item)}>
-                      {item === 'upi' ? 'UPI' : item[0].toUpperCase() + item.slice(1)}
+                      {item === 'upi' ? (ice ? 'Transfer' : 'UPI') : item[0].toUpperCase() + item.slice(1)}
                     </button>
                   ))}
                 </div>
@@ -822,6 +872,11 @@ export function GroceryPos({
                 </p>
                 {receipt.change > 0 ? <p className="g-ok">Give change {money(receipt.change, symbol)}</p> : null}
                 {receipt.stockWarning ? <p className="g-error">Sale saved. Stock did not update: {receipt.stockWarning}</p> : null}
+                {ice ? (
+                  <button type="button" className="g-pay ghost" onClick={() => window.print()}>
+                    Print receipt
+                  </button>
+                ) : null}
                 <button
                   type="button"
                   className="g-pay"
@@ -837,6 +892,7 @@ export function GroceryPos({
           </section>
         </div>
       ) : null}
+      {scanning && ice ? <IceScan onCode={applyScan} onClose={() => setScanning(false)} /> : null}
     </div>
   )
 }
