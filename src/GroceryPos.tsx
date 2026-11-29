@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import bakeryLogo from './assets/bakery-logo.png'
 import groceryLogo from './assets/grocery-logo.png'
@@ -94,6 +94,18 @@ export function GroceryPos({
   const [showCustomers, setShowCustomers] = useState(false)
   const [mobileCart, setMobileCart] = useState(false)
   const [scanning, setScanning] = useState(false)
+  const printedBill = useRef('')
+
+  useEffect(() => {
+    if (sheet !== 'done' || !receipt) return
+    const order = receipt.copy.orderNumber
+    if (printedBill.current === order) return
+    const timer = window.setTimeout(() => {
+      printedBill.current = order
+      window.print()
+    }, 250)
+    return () => window.clearTimeout(timer)
+  }, [sheet, receipt])
 
   useEffect(() => {
     let active = true

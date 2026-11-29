@@ -2532,6 +2532,10 @@
   padding-top: 6px;
 }
 
+.g-done .customer-bill {
+  display: none;
+}
+
 @media print {
   body * {
     visibility: hidden;
@@ -2544,7 +2548,7 @@
 
   .g-done .bill-actions,
   .g-done .bill-actions * {
-    visibility: hidden;
+    display: none;
   }
 
   .g-done {
@@ -2555,7 +2559,8 @@
     background: #fff;
   }
 
-  .customer-bill {
+  .g-done .customer-bill {
+    display: block;
     box-shadow: none;
     margin: 0 auto;
   }
