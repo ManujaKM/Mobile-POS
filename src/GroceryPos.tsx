@@ -29,6 +29,7 @@ import {
   type ShopCategory,
 } from './grocery'
 import { loadPeriodSummary } from './data'
+import { CustomerBill, loadBill, saleBill, type BillCopy, type BillLayout } from './bill'
 import { IceScan } from './IceScan'
 import { loadDeskCustomers, loadOpenShift, openDeskShift, recordCashMove, type DeskCustomer, type DeskShift } from './groceryDesk'
 import { readRememberedStore, writeRememberedStore } from './prefs'
@@ -76,7 +77,7 @@ export function GroceryPos({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [loadError, setLoadError] = useState('')
-  const [receipt, setReceipt] = useState<{ orderNumber: string; total: number; change: number; stockWarning: string } | null>(null)
+  const [receipt, setReceipt] = useState<{ copy: BillCopy; layout: BillLayout; stockWarning: string } | null>(null)
   const [held, setHeld] = useState<HeldBill[]>(() => readHeld(category))
   const [customers, setCustomers] = useState<DeskCustomer[]>([])
   const [customerId, setCustomerId] = useState('')
@@ -249,17 +250,40 @@ export function GroceryPos({
     setBusy(true)
     setError('')
     try {
+      const sold = cart
+      const paidMethod = method
+      const paidTendered = method === 'cash' ? Number(tendered) : null
+      const paidCustomer = customerName || 'Walk-in customer'
       const sale = await completeGrocerySale(
         client,
         store.id,
-        cart,
+        sold,
         store.taxRate,
         discountValue,
-        method,
-        method === 'cash' ? Number(tendered) : null,
+        paidMethod,
+        paidTendered,
         customerId || undefined,
       )
-      setReceipt(sale)
+      setReceipt({
+        stockWarning: sale.stockWarning,
+        layout: loadBill(store.id),
+        copy: saleBill({
+          store,
+          tagline: localStorage.getItem(`mentura-tagline-${store.id}`) ?? '',
+          orderNumber: sale.orderNumber,
+          at: new Date(),
+          lines: sold,
+          subtotal: totals.subtotal,
+          discount: totals.discountAmount,
+          tax: totals.tax,
+          total: sale.total,
+          method: paidMethod,
+          methodLabel: paidMethod === 'upi' ? (category === 'icecream' ? 'Transfer' : 'UPI') : paidMethod[0].toUpperCase() + paidMethod.slice(1),
+          tendered: paidTendered,
+          change: sale.change,
+          customer: paidCustomer,
+        }),
+      })
       setMobileCart(false)
       setCart([])
       setDiscount('0')
@@ -859,26 +883,25 @@ export function GroceryPos({
 
             {sheet === 'done' && receipt ? (
               <div className="g-done">
-                <p className="g-ok">Payment successful</p>
-                <h2>{receipt.orderNumber}</h2>
-                <p className="g-due">
-                  Total <strong>{money(receipt.total, symbol)}</strong>
-                </p>
-                {receipt.change > 0 ? <p className="g-ok">Give change {money(receipt.change, symbol)}</p> : null}
-                {receipt.stockWarning ? <p className="g-error">Sale saved. Stock did not update: {receipt.stockWarning}</p> : null}
-                <button type="button" className="g-pay ghost" onClick={() => window.print()}>
-                  Print receipt
-                </button>
-                <button
-                  type="button"
-                  className="g-pay"
-                  onClick={() => {
-                    setReceipt(null)
-                    setSheet(null)
-                  }}
-                >
-                  New sale
-                </button>
+                <div className="bill-actions">
+                  <p className="g-ok">Payment successful</p>
+                  {receipt.copy.showChange ? <p className="g-ok">Give change {receipt.copy.change}</p> : null}
+                  {receipt.stockWarning ? <p className="g-error">Sale saved. Stock did not update: {receipt.stockWarning}</p> : null}
+                  <button type="button" className="g-pay ghost" onClick={() => window.print()}>
+                    Print receipt
+                  </button>
+                  <button
+                    type="button"
+                    className="g-pay"
+                    onClick={() => {
+                      setReceipt(null)
+                      setSheet(null)
+                    }}
+                  >
+                    New sale
+                  </button>
+                </div>
+                <CustomerBill layout={receipt.layout} copy={receipt.copy} />
               </div>
             ) : null}
           </section>

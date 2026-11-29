@@ -48,6 +48,17 @@ import {
   type DeskSupplier,
 } from './groceryDesk'
 import { loadGroceryCatalog, loadGroceryStores, money, SHOP_CATEGORIES, storesForCategory, type GroceryCategory, type GroceryStore, type ShopCategory } from './grocery'
+import {
+  BILL_SECTIONS,
+  BILL_STYLES,
+  CustomerBill,
+  defaultBillLayout,
+  loadBill,
+  moveSection,
+  sampleBill,
+  saveBill,
+  type BillLayout,
+} from './bill'
 import { readRememberedStore, writeRememberedStore } from './prefs'
 import { formatWhen, periodWindow, todayYmd } from './time'
 import './grocery.css'
@@ -1934,6 +1945,8 @@ function SettingsPane({
   const [saved, setSaved] = useState('')
   const [syncedAt, setSyncedAt] = useState(() => new Date().toISOString())
   const [tagline, setTagline] = useState(() => localStorage.getItem(`mentura-tagline-${store.id}`) ?? '')
+  const [bill, setBill] = useState<BillLayout>(() => loadBill(store.id))
+  const [billOpen, setBillOpen] = useState(false)
   const [editing, setEditing] = useState<null | 'name' | 'tagline' | 'address' | 'phone' | 'currency' | 'tax'>(null)
   const [draft, setDraft] = useState('')
 
@@ -1948,6 +1961,13 @@ function SettingsPane({
 
   const code = menturaCode(store.id)
   const fields = { name, tagline, address, phone, currency, tax }
+  const previewStore = { ...store, name, address, phone, currencySymbol: currency, taxRate: (Number(tax) || 0) / 100 }
+
+  function updateBill(next: BillLayout) {
+    setBill(next)
+    saveBill(store.id, next)
+    setSaved('Bill structure saved')
+  }
 
   function openField(field: NonNullable<typeof editing>) {
     setDraft(fields[field])
@@ -1983,6 +2003,71 @@ function SettingsPane({
         onChanged()
       })
       .catch((err: unknown) => setError(err instanceof Error ? err.message : 'Could not save the shop'))
+  }
+
+  if (billOpen) {
+    const style = BILL_STYLES.find((item) => item.id === bill.style)
+    return (
+      <section className="products-screen">
+        <header className="products-title">
+          <button type="button" className="bill-back" onClick={() => setBillOpen(false)}>Back</button>
+          <h1>Bill structure</h1>
+        </header>
+        <div className="products-body settings-page">
+          <p>Choose how the customer bill looks. The till uses this on the next sale and when you print.</p>
+          <p className="settings-kicker">Style</p>
+          <div className="bill-styles">
+            {BILL_STYLES.map((item) => (
+              <button
+                key={item.id}
+                type="button"
+                className={bill.style === item.id ? 'on' : ''}
+                onClick={() => updateBill({ ...bill, style: item.id })}
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+          <p>{style?.detail}</p>
+          <p className="settings-kicker">Section order</p>
+          <ul className="bill-order">
+            {bill.sections.map((id, index) => {
+              const label = BILL_SECTIONS.find((item) => item.id === id)?.label ?? id
+              return (
+                <li key={id}>
+                  <strong>{label}</strong>
+                  <div>
+                    <button type="button" aria-label={`Move ${label} up`} disabled={index === 0} onClick={() => updateBill({ ...bill, sections: moveSection(bill.sections, id, -1) })}>↑</button>
+                    <button type="button" aria-label={`Move ${label} down`} disabled={index === bill.sections.length - 1} onClick={() => updateBill({ ...bill, sections: moveSection(bill.sections, id, 1) })}>↓</button>
+                  </div>
+                </li>
+              )
+            })}
+            <li><strong>Mentura branding</strong><span>Always last</span></li>
+          </ul>
+          <button type="button" className="settings-outline" onClick={() => updateBill({ ...bill, sections: defaultBillLayout().sections })}>
+            Reset section order
+          </button>
+          <p className="settings-kicker">Details</p>
+          <label className="bill-field">
+            Footer
+            <textarea rows={2} value={bill.footer} onChange={(event) => updateBill({ ...bill, footer: event.target.value })} />
+          </label>
+          <label className="bill-check">
+            <input type="checkbox" checked={bill.showQr} onChange={(event) => updateBill({ ...bill, showQr: event.target.checked })} />
+            Show QR code on the bill
+          </label>
+          {bill.showQr ? (
+            <label className="bill-field">
+              QR link
+              <input value={bill.qrLink} placeholder="https://" onChange={(event) => updateBill({ ...bill, qrLink: event.target.value })} />
+            </label>
+          ) : null}
+          <p className="settings-kicker">Preview</p>
+          <CustomerBill layout={bill} copy={sampleBill(previewStore, tagline)} />
+        </div>
+      </section>
+    )
   }
 
   return (
@@ -2066,6 +2151,14 @@ function SettingsPane({
         <button type="button" className="settings-row" onClick={() => openField('tax')}>
           <div><strong>Tax %</strong><span>{tax || '0'}</span></div>
           <span className="pencil" aria-hidden="true">✎</span>
+        </button>
+        <p className="settings-kicker">Customer bill</p>
+        <button type="button" className="settings-row" onClick={() => setBillOpen(true)}>
+          <div>
+            <strong>Bill style & sections</strong>
+            <span>{BILL_STYLES.find((item) => item.id === bill.style)?.label} · reorder sections · preview</span>
+          </div>
+          <span className="pencil" aria-hidden="true">›</span>
         </button>
         <p className="settings-kicker">Till</p>
         <h2>Shift</h2>
