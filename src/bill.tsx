@@ -1,7 +1,6 @@
 import {
   linePrice,
   lineSubtotal,
-  money,
   qtyLabel,
   type CartLine,
   type GroceryStore,
@@ -42,7 +41,8 @@ export type BillLayout = {
 export type BillLine = {
   name: string
   qty: string
-  rate: string
+  listPrice: string
+  discPrice: string
   amount: string
 }
 
@@ -51,21 +51,20 @@ export type BillCopy = {
   tagline: string
   address: string
   phone: string
+  logoUrl: string
+  logoIsCustom: boolean
   orderNumber: string
-  when: string
+  date: string
+  time: string
   lines: BillLine[]
   subtotal: string
-  discount: string
-  taxLabel: string
   tax: string
   total: string
-  method: string
-  tendered: string
+  paid: string
+  credit: string
   change: string
   customer: string
-  showDiscount: boolean
-  showTax: boolean
-  showTendered: boolean
+  cashier: string
   showChange: boolean
 }
 
@@ -75,7 +74,7 @@ export function defaultBillLayout(): BillLayout {
   return {
     style: 'classic',
     sections: [...DEFAULT_SECTIONS],
-    footer: 'Thank you. Come again.',
+    footer: 'Thank you for shopping with us!',
     showQr: false,
     qrLink: '',
   }
@@ -101,7 +100,10 @@ export function loadBill(storeId: string): BillLayout {
     return {
       style,
       sections,
-      footer: typeof parsed.footer === 'string' ? parsed.footer : fallback.footer,
+      footer:
+        typeof parsed.footer === 'string' && parsed.footer !== 'Thank you. Come again.'
+          ? parsed.footer
+          : fallback.footer,
       showQr: Boolean(parsed.showQr),
       qrLink: typeof parsed.qrLink === 'string' ? parsed.qrLink : '',
     }
@@ -114,6 +116,45 @@ export function saveBill(storeId: string, layout: BillLayout) {
   localStorage.setItem(billKey(storeId), JSON.stringify(layout))
 }
 
+function logoKey(storeId: string) {
+  return `mentura-logo-${storeId}`
+}
+
+export function loadStoreLogo(storeId: string): string {
+  return localStorage.getItem(logoKey(storeId)) ?? ''
+}
+
+export function saveStoreLogo(storeId: string, dataUrl: string) {
+  if (dataUrl) localStorage.setItem(logoKey(storeId), dataUrl)
+  else localStorage.removeItem(logoKey(storeId))
+}
+
+export function readLogoFile(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onerror = () => reject(new Error('Could not read the logo'))
+    reader.onload = () => {
+      const image = new Image()
+      image.onerror = () => reject(new Error('Could not read the logo'))
+      image.onload = () => {
+        const scale = Math.min(1, 480 / Math.max(image.width, 1))
+        const canvas = document.createElement('canvas')
+        canvas.width = Math.max(1, Math.round(image.width * scale))
+        canvas.height = Math.max(1, Math.round(image.height * scale))
+        const context = canvas.getContext('2d')
+        if (!context) {
+          resolve(String(reader.result ?? ''))
+          return
+        }
+        context.drawImage(image, 0, 0, canvas.width, canvas.height)
+        resolve(canvas.toDataURL('image/png'))
+      }
+      image.src = String(reader.result ?? '')
+    }
+    reader.readAsDataURL(file)
+  })
+}
+
 export function moveSection(sections: BillSectionId[], id: BillSectionId, direction: -1 | 1): BillSectionId[] {
   const index = sections.indexOf(id)
   const next = index + direction
@@ -124,34 +165,57 @@ export function moveSection(sections: BillSectionId[], id: BillSectionId, direct
   return copy
 }
 
-export function sampleBill(store: GroceryStore, tagline: string): BillCopy {
-  const symbol = store.currencySymbol || 'Rs'
-  const rate = store.taxRate
-  const subtotal = 500
-  const tax = Math.round(subtotal * rate * 100) / 100
+function amount(value: number): string {
+  return value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+}
+
+function rs(value: number): string {
+  return `Rs. ${amount(value)}`
+}
+
+function unitWord(unit: string): string {
+  const value = unit.trim().toLowerCase()
+  if (!value || value === 'piece' || value === 'pcs' || value === 'pc') return 'Pcs'
+  return unit
+}
+
+function clock(at: Date, timeZone: string): { date: string; time: string } {
+  const zone = timeZone || undefined
+  const date = new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit' }).format(at)
+  const time = new Intl.DateTimeFormat('en-GB', {
+    timeZone: zone,
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false,
+  }).format(at)
+  return { date, time }
+}
+
+export function sampleBill(store: GroceryStore, tagline: string, logoUrl = '', cashier = 'Admin', logoIsCustom = false): BillCopy {
+  const stamp = clock(new Date(), store.timezone)
   return {
     storeName: store.name || 'Your shop',
-    tagline,
-    address: store.address,
-    phone: store.phone,
-    orderNumber: 'SAMPLE-1001',
-    when: new Date().toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }),
+    tagline: tagline || 'Your Retail Store',
+    address: store.address || 'Shop address',
+    phone: store.phone || '',
+    logoUrl,
+    logoIsCustom,
+    orderNumber: 'TX-1011-E9AFB6',
+    date: stamp.date,
+    time: stamp.time,
     lines: [
-      { name: 'Sample item', qty: '1', rate: money(250, symbol), amount: money(250, symbol) },
-      { name: 'Second item', qty: '2', rate: money(125, symbol), amount: money(250, symbol) },
+      { name: 'test (50% Off)', qty: '1 Pcs', listPrice: amount(500), discPrice: amount(400), amount: amount(400) },
+      { name: 'test 2', qty: '1 Pcs', listPrice: amount(600), discPrice: amount(500), amount: amount(500) },
     ],
-    subtotal: money(subtotal, symbol),
-    discount: money(0, symbol),
-    taxLabel: `Tax (${Math.round(rate * 100)}%)`,
-    tax: money(tax, symbol),
-    total: money(subtotal + tax, symbol),
-    method: 'Cash',
-    tendered: money(subtotal + tax, symbol),
-    change: money(0, symbol),
-    customer: 'Walk-in customer',
-    showDiscount: false,
-    showTax: tax > 0,
-    showTendered: true,
+    subtotal: rs(900),
+    tax: rs(90),
+    total: rs(990),
+    paid: rs(990),
+    credit: rs(0),
+    change: rs(0),
+    customer: '-',
+    cashier,
     showChange: false,
   }
 }
@@ -159,50 +223,47 @@ export function sampleBill(store: GroceryStore, tagline: string): BillCopy {
 export function saleBill(input: {
   store: GroceryStore
   tagline: string
+  logoUrl: string
+  logoIsCustom: boolean
   orderNumber: string
   at: Date
   lines: CartLine[]
   subtotal: number
-  discount: number
   tax: number
   total: number
   method: PayMethod
-  methodLabel: string
-  tendered: number | null
   change: number
   customer: string
+  cashier: string
 }): BillCopy {
-  const symbol = input.store.currencySymbol || 'Rs'
-  const when = new Intl.DateTimeFormat(undefined, {
-    dateStyle: 'medium',
-    timeStyle: 'short',
-    timeZone: input.store.timezone || undefined,
-  }).format(input.at)
+  const stamp = clock(input.at, input.store.timezone)
+  const paid = input.method === 'credit' ? 0 : input.total
+  const credit = input.method === 'credit' ? input.total : 0
   return {
     storeName: input.store.name || 'Your shop',
     tagline: input.tagline,
     address: input.store.address,
     phone: input.store.phone,
+    logoUrl: input.logoUrl,
+    logoIsCustom: input.logoIsCustom,
     orderNumber: input.orderNumber,
-    when,
+    date: stamp.date,
+    time: stamp.time,
     lines: input.lines.map((line) => ({
       name: line.product.name,
-      qty: qtyLabel(line.qty),
-      rate: money(linePrice(line), symbol),
-      amount: money(lineSubtotal(linePrice(line), line.qty), symbol),
+      qty: `${qtyLabel(line.qty)} ${unitWord(line.product.unit)}`,
+      listPrice: amount(line.product.price),
+      discPrice: amount(linePrice(line)),
+      amount: amount(lineSubtotal(linePrice(line), line.qty)),
     })),
-    subtotal: money(input.subtotal, symbol),
-    discount: money(input.discount, symbol),
-    taxLabel: `Tax (${Math.round(input.store.taxRate * 100)}%)`,
-    tax: money(input.tax, symbol),
-    total: money(input.total, symbol),
-    method: input.methodLabel,
-    tendered: money(input.tendered ?? input.total, symbol),
-    change: money(input.change, symbol),
-    customer: input.customer || 'Walk-in customer',
-    showDiscount: input.discount > 0,
-    showTax: input.tax > 0,
-    showTendered: input.method === 'cash',
+    subtotal: rs(input.subtotal),
+    tax: rs(input.tax),
+    total: rs(input.total),
+    paid: rs(paid),
+    credit: rs(credit),
+    change: rs(input.change),
+    customer: input.customer && input.customer !== 'Walk-in customer' ? input.customer : '-',
+    cashier: input.cashier || 'Cashier',
     showChange: input.change > 0,
   }
 }
@@ -213,7 +274,7 @@ export function CustomerBill({ layout, copy }: { layout: BillLayout; copy: BillC
       {layout.sections.map((id) => (
         <BillBlock key={id} id={id} layout={layout} copy={copy} />
       ))}
-      <p className="bill-brand">Mentura POS</p>
+      <p className="bill-brand">System By: Mentura Global (Pvt) Ltd 071 145 0490</p>
     </article>
   )
 }
@@ -222,63 +283,75 @@ function BillBlock({ id, layout, copy }: { id: BillSectionId; layout: BillLayout
   if (id === 'storeHeader') {
     return (
       <header className="bill-shop">
-        {layout.style === 'invoice' ? <p className="bill-kicker">Tax invoice</p> : null}
-        <strong>{copy.storeName}</strong>
+        {copy.logoUrl ? <img className="bill-logo" src={copy.logoUrl} alt="" /> : null}
+        {copy.logoIsCustom ? null : <strong>{copy.storeName}</strong>}
         {copy.tagline ? <span>{copy.tagline}</span> : null}
         {copy.address ? <span>{copy.address}</span> : null}
-        {copy.phone ? <span>{copy.phone}</span> : null}
+        {copy.phone ? <span>Tel : {copy.phone}</span> : null}
       </header>
     )
   }
   if (id === 'billInfo') {
     return (
-      <section className="bill-info">
-        <p><span>Bill</span><strong>{copy.orderNumber}</strong></p>
-        <p><span>Date</span><strong>{copy.when}</strong></p>
+      <section className="bill-meta">
+        <p className="bill-when"><span>Date: {copy.date}</span><span>Time: {copy.time}</span></p>
+        <p>Invoice: {copy.orderNumber}</p>
+        <p>Customer: {copy.customer}</p>
+        <p>Cashier: {copy.cashier}</p>
       </section>
     )
   }
   if (id === 'items') {
     return (
-      <section className="bill-items">
-        <p className="bill-cols"><span>Item</span><span>Qty</span><span>Amount</span></p>
-        <ul>
-          {copy.lines.map((line, index) => (
-            <li key={`${line.name}-${index}`}>
-              <span>
-                <strong>{line.name}</strong>
-                <em>{line.qty} × {line.rate}</em>
-              </span>
-              <span>{line.amount}</span>
-            </li>
-          ))}
-        </ul>
-      </section>
+      <table className="bill-table">
+        <thead>
+          <tr>
+            <th>Price</th>
+            <th>Disc. Price</th>
+            <th>Qty</th>
+            <th>Total</th>
+          </tr>
+        </thead>
+        {copy.lines.map((line, index) => (
+          <tbody key={`${line.name}-${index}`}>
+            <tr className="bill-item-name">
+              <td colSpan={4}>{index + 1}. {line.name}</td>
+            </tr>
+            <tr>
+              <td>{line.listPrice}</td>
+              <td>{line.discPrice}</td>
+              <td>{line.qty}</td>
+              <td>{line.amount}</td>
+            </tr>
+          </tbody>
+        ))}
+      </table>
     )
   }
   if (id === 'totals') {
     return (
-      <section className="bill-totals">
-        <p><span>Subtotal</span><strong>{copy.subtotal}</strong></p>
-        {copy.showDiscount ? <p><span>Discount</span><strong>{copy.discount}</strong></p> : null}
-        {copy.showTax ? <p><span>{copy.taxLabel}</span><strong>{copy.tax}</strong></p> : null}
-        <p className="bill-total"><span>Total</span><strong>{copy.total}</strong></p>
+      <section className="bill-sums">
+        <p><span>Sub Total :</span><strong>{copy.subtotal}</strong></p>
+        <p><span>Tax :</span><strong>{copy.tax}</strong></p>
+        <p className="bill-net"><span>Net Total :</span><strong>{copy.total}</strong></p>
       </section>
     )
   }
   if (id === 'payment') {
     return (
-      <section className="bill-pay">
-        <p><span>Paid by</span><strong>{copy.method}</strong></p>
-        {copy.showTendered ? <p><span>Received</span><strong>{copy.tendered}</strong></p> : null}
-        {copy.showChange ? <p><span>Change</span><strong>{copy.change}</strong></p> : null}
+      <section className="bill-sums">
+        <p><span>Paid :</span><strong>{copy.paid}</strong></p>
+        <p><span>Credit :</span><strong>{copy.credit}</strong></p>
+        {copy.showChange ? <p><span>Change :</span><strong>{copy.change}</strong></p> : null}
       </section>
     )
   }
   if (id === 'customer') {
+    if (layout.sections.includes('billInfo')) return null
     return (
-      <section className="bill-customer">
-        <p><span>Customer</span><strong>{copy.customer}</strong></p>
+      <section className="bill-meta">
+        <p>Customer: {copy.customer}</p>
+        <p>Cashier: {copy.cashier}</p>
       </section>
     )
   }

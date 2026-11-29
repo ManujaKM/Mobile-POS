@@ -29,7 +29,7 @@ import {
   type ShopCategory,
 } from './grocery'
 import { loadPeriodSummary } from './data'
-import { CustomerBill, loadBill, saleBill, type BillCopy, type BillLayout } from './bill'
+import { CustomerBill, loadBill, loadStoreLogo, saleBill, type BillCopy, type BillLayout } from './bill'
 import { IceScan } from './IceScan'
 import { loadDeskCustomers, loadOpenShift, openDeskShift, recordCashMove, type DeskCustomer, type DeskShift } from './groceryDesk'
 import { readRememberedStore, writeRememberedStore } from './prefs'
@@ -53,6 +53,7 @@ export function GroceryPos({
   onOpenPortal,
   docked = false,
   reloadToken = 0,
+  cashier = 'Cashier',
 }: {
   client: SupabaseClient
   category: ShopCategory
@@ -60,6 +61,7 @@ export function GroceryPos({
   onOpenPortal: () => void
   docked?: boolean
   reloadToken?: number
+  cashier?: string
 }) {
   const [stores, setStores] = useState<GroceryStore[] | null>(null)
   const [storeId, setStoreId] = useState('')
@@ -270,18 +272,18 @@ export function GroceryPos({
         copy: saleBill({
           store,
           tagline: localStorage.getItem(`mentura-tagline-${store.id}`) ?? '',
+          logoUrl: loadStoreLogo(store.id) || CategoryPickLogos[category],
+          logoIsCustom: Boolean(loadStoreLogo(store.id)),
           orderNumber: sale.orderNumber,
           at: new Date(),
           lines: sold,
           subtotal: totals.subtotal,
-          discount: totals.discountAmount,
           tax: totals.tax,
           total: sale.total,
           method: paidMethod,
-          methodLabel: paidMethod === 'upi' ? (category === 'icecream' ? 'Transfer' : 'UPI') : paidMethod[0].toUpperCase() + paidMethod.slice(1),
-          tendered: paidTendered,
           change: sale.change,
           customer: paidCustomer,
+          cashier,
         }),
       })
       setMobileCart(false)

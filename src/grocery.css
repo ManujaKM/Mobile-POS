@@ -2278,13 +2278,92 @@
 }
 
 .customer-bill {
-  width: min(320px, 100%);
+  width: min(360px, 100%);
   margin: 12px auto;
-  padding: 16px 14px;
+  padding: 14px 12px 10px;
   background: #fff;
-  color: #1a1a1a;
+  color: #111;
   border: 1px solid #e6e6e6;
   box-shadow: 0 8px 24px rgba(26, 26, 26, 0.06);
+  font-family: Arial, Helvetica, sans-serif;
+}
+
+.bill-logo {
+  display: block;
+  width: min(220px, 78%);
+  max-height: 84px;
+  margin: 0 auto 6px;
+  object-fit: contain;
+}
+
+.bill-table {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 8px;
+  font-size: 0.78rem;
+}
+
+.bill-table th {
+  background: #111;
+  color: #fff;
+  font-weight: 700;
+  text-align: center;
+  padding: 4px 2px;
+}
+
+.bill-table td {
+  padding: 2px 2px;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.bill-item-name td {
+  text-align: left;
+  font-weight: 700;
+  padding-top: 8px;
+}
+
+.bill-meta {
+  display: grid;
+  gap: 2px;
+  padding: 8px 0 4px;
+  font-size: 0.86rem;
+}
+
+.bill-when {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.bill-sums {
+  display: grid;
+  justify-items: end;
+  gap: 2px;
+  padding-top: 8px;
+  font-size: 0.92rem;
+}
+
+.bill-sums p {
+  display: flex;
+  gap: 8px;
+  min-width: 180px;
+  justify-content: flex-end;
+}
+
+.bill-net {
+  font-weight: 800;
+}
+
+.bill-logo-pick {
+  display: grid;
+  gap: 8px;
+}
+
+.bill-logo-pick img {
+  width: 160px;
+  max-height: 72px;
+  object-fit: contain;
 }
 
 .customer-bill p {
@@ -2297,7 +2376,6 @@
   text-align: center;
   gap: 2px;
   padding-bottom: 8px;
-  border-bottom: 2px solid #1a1a1a;
 }
 
 .bill-shop strong {
@@ -2374,7 +2452,16 @@
 .bill-footer,
 .bill-brand {
   text-align: center;
-  padding-top: 8px;
+  padding-top: 10px;
+}
+
+.bill-footer {
+  font-weight: 800;
+  color: #111;
+}
+
+.bill-brand {
+  font-size: 0.75rem;
 }
 
 .bill-qr {

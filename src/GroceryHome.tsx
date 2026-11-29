@@ -54,9 +54,12 @@ import {
   CustomerBill,
   defaultBillLayout,
   loadBill,
+  loadStoreLogo,
   moveSection,
+  readLogoFile,
   sampleBill,
   saveBill,
+  saveStoreLogo,
   type BillLayout,
 } from './bill'
 import { readRememberedStore, writeRememberedStore } from './prefs'
@@ -204,6 +207,7 @@ export function GroceryHome({
             onOpenPortal={onOpenPortal}
             docked
             reloadToken={revision}
+            cashier={accountName || 'Cashier'}
           />
         ) : null}
         {section !== 'pos' && !store ? <p className="grocery-empty">{error || 'Opening the shop…'}</p> : null}
@@ -230,6 +234,8 @@ export function GroceryHome({
           <SettingsPane
             client={client}
             store={store}
+            logoFallback={logo}
+            cashier={accountName || 'Cashier'}
             onChanged={() => setRevision((value) => value + 1)}
           />
         ) : null}
@@ -1924,10 +1930,14 @@ function ReportsPane({ client, store }: { client: SupabaseClient; store: Grocery
 function SettingsPane({
   client,
   store,
+  logoFallback,
+  cashier,
   onChanged,
 }: {
   client: SupabaseClient
   store: GroceryStore
+  logoFallback: string
+  cashier: string
   onChanged: () => void
 }) {
   const [name, setName] = useState(store.name)
@@ -1946,6 +1956,7 @@ function SettingsPane({
   const [syncedAt, setSyncedAt] = useState(() => new Date().toISOString())
   const [tagline, setTagline] = useState(() => localStorage.getItem(`mentura-tagline-${store.id}`) ?? '')
   const [bill, setBill] = useState<BillLayout>(() => loadBill(store.id))
+  const [logoUrl, setLogoUrl] = useState(() => loadStoreLogo(store.id))
   const [billOpen, setBillOpen] = useState(false)
   const [editing, setEditing] = useState<null | 'name' | 'tagline' | 'address' | 'phone' | 'currency' | 'tax'>(null)
   const [draft, setDraft] = useState('')
@@ -2014,7 +2025,45 @@ function SettingsPane({
           <h1>Bill structure</h1>
         </header>
         <div className="products-body settings-page">
+          {error ? <p className="g-error">{error}</p> : null}
+          {saved ? <p className="g-ok">{saved}</p> : null}
           <p>Choose how the customer bill looks. The till uses this on the next sale and when you print.</p>
+          <p className="settings-kicker">Store logo</p>
+          <div className="bill-logo-pick">
+            <img src={logoUrl || logoFallback} alt="Store logo" />
+            <label className="bill-field">
+              Upload logo
+              <input
+                type="file"
+                accept="image/*"
+                onChange={(event) => {
+                  const file = event.target.files?.[0]
+                  event.target.value = ''
+                  if (!file) return
+                  readLogoFile(file)
+                    .then((dataUrl) => {
+                      saveStoreLogo(store.id, dataUrl)
+                      setLogoUrl(dataUrl)
+                      setSaved('Store logo saved')
+                    })
+                    .catch((err: unknown) => setError(err instanceof Error ? err.message : 'Could not save the logo'))
+                }}
+              />
+            </label>
+            {logoUrl ? (
+              <button
+                type="button"
+                className="settings-outline"
+                onClick={() => {
+                  saveStoreLogo(store.id, '')
+                  setLogoUrl('')
+                  setSaved('Store logo removed')
+                }}
+              >
+                Remove logo
+              </button>
+            ) : null}
+          </div>
           <p className="settings-kicker">Style</p>
           <div className="bill-styles">
             {BILL_STYLES.map((item) => (
@@ -2064,7 +2113,7 @@ function SettingsPane({
             </label>
           ) : null}
           <p className="settings-kicker">Preview</p>
-          <CustomerBill layout={bill} copy={sampleBill(previewStore, tagline)} />
+          <CustomerBill layout={bill} copy={sampleBill(previewStore, tagline, logoUrl || logoFallback, cashier, Boolean(logoUrl))} />
         </div>
       </section>
     )
