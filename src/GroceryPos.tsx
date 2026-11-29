@@ -21,7 +21,6 @@ import {
   saleTotals,
   SHOP_CATEGORIES,
   shopTitle,
-  setStoreCategory,
   type CartLine,
   type GroceryCategory,
   type GroceryProduct,
@@ -278,7 +277,7 @@ export function GroceryPos({
   }
 
   const cashShort = method === 'cash' && (Number(tendered) || 0) + 0.009 < totals.total
-  const logoUrl = CATEGORY_LOGOS[category]
+  const logoUrl = CategoryPickLogos[category]
   const categoryLabel = SHOP_CATEGORIES.find((item) => item.id === category)?.label ?? 'Grocery'
 
   const customerName = customers.find((row) => row.localId === customerId)?.name
@@ -853,16 +852,9 @@ export function CategoryPick({
     setBusy(category)
     setError('')
     try {
-      const rows = await loadGroceryStores(client)
-      if (rows.length === 0) {
-        await createGroceryShop(client, shopTitle(category), category)
-      } else {
-        const saved = localStorage.getItem(STORE_PICK) || readRememberedStore(true)
-        const store = rows.find((row) => row.id === saved) ?? rows[0]
-        await setStoreCategory(client, store.id, category)
-        localStorage.setItem(STORE_PICK, store.id)
-        writeRememberedStore(store.id, true)
-      }
+      const storeId = await createGroceryShop(client, shopTitle(category), category)
+      localStorage.setItem(STORE_PICK, storeId)
+      writeRememberedStore(storeId, true)
       onChoose(category)
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not open that category')
@@ -880,7 +872,7 @@ export function CategoryPick({
       <div className="category-grid">
         {SHOP_CATEGORIES.map((item) => (
           <button key={item.id} type="button" className="category-card" disabled={busy !== null} onClick={() => void choose(item.id)}>
-            <img src={CATEGORY_LOGOS[item.id]} alt="" />
+            <img src={CategoryPickLogos[item.id]} alt="" />
             <span>{busy === item.id ? 'Opening…' : item.label}</span>
           </button>
         ))}
@@ -889,7 +881,7 @@ export function CategoryPick({
   )
 }
 
-const CATEGORY_LOGOS: Record<ShopCategory, string> = {
+export const CategoryPickLogos: Record<ShopCategory, string> = {
   grocery: groceryLogo,
   textile: textileLogo,
   pharmacy: pharmacyLogo,

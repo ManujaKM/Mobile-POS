@@ -10,9 +10,7 @@ import {
   type PeriodSummary,
   type VoidRow,
 } from './data'
-import groceryLogo from './assets/grocery-logo.png'
-import textileLogo from './assets/textile-logo.png'
-import { GroceryPos } from './GroceryPos'
+import { CategoryPickLogos, GroceryPos } from './GroceryPos'
 import {
   adjustDeskStock,
   closeDeskShift,
@@ -49,7 +47,7 @@ import {
   type DeskShift,
   type DeskSupplier,
 } from './groceryDesk'
-import { loadGroceryCatalog, loadGroceryStores, money, type GroceryCategory, type GroceryStore } from './grocery'
+import { loadGroceryCatalog, loadGroceryStores, money, SHOP_CATEGORIES, type GroceryCategory, type GroceryStore, type ShopCategory } from './grocery'
 import { readRememberedStore, writeRememberedStore } from './prefs'
 import { formatWhen, periodWindow, todayYmd } from './time'
 import './grocery.css'
@@ -57,6 +55,20 @@ import './grocery.css'
 type Section = 'pos' | 'products' | 'buying' | 'orders' | 'customers' | 'reports' | 'assistant' | 'contact' | 'settings'
 
 const STORE_PICK = 'mentura-grocery-store'
+
+function catalogName(category: ShopCategory): string {
+  if (category === 'textile') return 'Fabrics'
+  if (category === 'pharmacy') return 'Medicines'
+  if (category === 'restaurant') return 'Menu'
+  return 'Products'
+}
+
+function catalogIcon(category: ShopCategory): 'products' | 'fabrics' | 'medicines' | 'menu' {
+  if (category === 'textile') return 'fabrics'
+  if (category === 'pharmacy') return 'medicines'
+  if (category === 'restaurant' || category === 'bakery') return 'menu'
+  return 'products'
+}
 
 export function GroceryHome({
   client,
@@ -67,7 +79,7 @@ export function GroceryHome({
   client: SupabaseClient
   onSignOut: () => void
   onOpenPortal: () => void
-  category?: 'grocery' | 'textile'
+  category?: ShopCategory
 }) {
   const [section, setSection] = useState<Section>('pos')
   const [store, setStore] = useState<GroceryStore | null>(null)
@@ -99,8 +111,9 @@ export function GroceryHome({
     setSection(next)
   }
 
-  const catalog = category === 'textile' ? 'Fabrics' : 'Products'
-  const logo = category === 'textile' ? textileLogo : groceryLogo
+  const catalog = catalogName(category)
+  const logo = CategoryPickLogos[category]
+  const sectionLabel = SHOP_CATEGORIES.find((item) => item.id === category)?.label ?? 'Shop'
 
   return (
     <div className="grocery-home" data-category={category}>
@@ -108,9 +121,9 @@ export function GroceryHome({
         <div className="grocery-side-logo">
           <img src={logo} alt="Mentura POS" />
         </div>
-        <nav className="grocery-nav" aria-label={category === 'textile' ? 'Textile sections' : 'Grocery sections'}>
+        <nav className="grocery-nav" aria-label={`${sectionLabel} sections`}>
           <NavButton current={section} id="pos" label="POS" icon="pos" onOpen={open} />
-          <NavButton current={section} id="products" label={catalog} icon={category === 'textile' ? 'fabrics' : 'products'} onOpen={open} />
+          <NavButton current={section} id="products" label={catalog} icon={catalogIcon(category)} onOpen={open} />
           <NavButton current={section} id="buying" label="Procurement" icon="buy" onOpen={open} />
           <NavButton current={section} id="orders" label="Orders" icon="orders" onOpen={open} />
           <NavButton current={section} id="customers" label="Customers" icon="customers" onOpen={open} />
@@ -140,7 +153,13 @@ export function GroceryHome({
         ) : null}
         {section !== 'pos' && !store ? <p className="grocery-empty">{error || 'Opening the shop…'}</p> : null}
         {section === 'products' && store ? (
-          <ProductsPane client={client} store={store} catalog={catalog} onChanged={() => setRevision((value) => value + 1)} />
+          <ProductsPane
+            client={client}
+            store={store}
+            catalog={catalog}
+            icon={catalogIcon(category)}
+            onChanged={() => setRevision((value) => value + 1)}
+          />
         ) : null}
         {section === 'buying' && store ? (
           <BuyingPane client={client} store={store} onChanged={() => setRevision((value) => value + 1)} />
@@ -205,6 +224,20 @@ function NavGlyph({ name }: { name: string }) {
     return (
       <svg {...common}>
         <path fill="currentColor" d="M12 3 8 8h3v11h2V8h3L12 3zm-6 9v2h4v6H6v2h12v-2h-4v-6h4v-2H6z" />
+      </svg>
+    )
+  }
+  if (name === 'medicines') {
+    return (
+      <svg {...common}>
+        <path fill="currentColor" d="M10 3h4v7h7v4h-7v7h-4v-7H3v-4h7V3z" />
+      </svg>
+    )
+  }
+  if (name === 'menu') {
+    return (
+      <svg {...common}>
+        <path fill="currentColor" d="M6 3h2v8a2 2 0 1 1-2 0V3zm5 0h2v18h-2V3zm5 4h2v6a2 2 0 1 1-2 0V7z" />
       </svg>
     )
   }
@@ -555,11 +588,13 @@ function ProductsPane({
   client,
   store,
   catalog,
+  icon,
   onChanged,
 }: {
   client: SupabaseClient
   store: GroceryStore
   catalog: string
+  icon: 'products' | 'fabrics' | 'medicines' | 'menu'
   onChanged: () => void
 }) {
   const [products, setProducts] = useState<DeskProduct[]>([])
@@ -599,7 +634,7 @@ function ProductsPane({
       </header>
       <div className="products-tabs" role="tablist">
         <button type="button" className={tab === 'products' ? 'on' : ''} onClick={() => { setTab('products'); setQuery('') }}>
-          <TabGlyph name={catalog === 'Fabrics' ? 'fabrics' : 'products'} />
+          <TabGlyph name={icon} />
           {catalog}
         </button>
         <button type="button" className={tab === 'categories' ? 'on' : ''} onClick={() => { setTab('categories'); setQuery('') }}>
@@ -619,7 +654,7 @@ function ProductsPane({
               <span className="sr">Search products or scan a barcode</span>
               <input
                 value={query}
-                placeholder={catalog === 'Fabrics' ? 'Search fabrics or scan barcode...' : 'Search products or scan barcode...'}
+                placeholder={`Search ${catalog.toLowerCase()} or scan barcode...`}
                 onChange={(event) => setQuery(event.target.value)}
               />
               <span className="scan-mark" aria-hidden="true">▦</span>
@@ -781,7 +816,7 @@ function ProductsPane({
   )
 }
 
-function TabGlyph({ name }: { name: 'products' | 'fabrics' | 'categories' | 'inventory' }) {
+function TabGlyph({ name }: { name: 'products' | 'fabrics' | 'medicines' | 'menu' | 'categories' | 'inventory' }) {
   const common = { viewBox: '0 0 24 24', 'aria-hidden': true as const }
   if (name === 'categories') {
     return (
@@ -801,6 +836,20 @@ function TabGlyph({ name }: { name: 'products' | 'fabrics' | 'categories' | 'inv
     return (
       <svg {...common}>
         <path fill="currentColor" d="M12 3 8 8h3v11h2V8h3L12 3zm-6 9v2h4v6H6v2h12v-2h-4v-6h4v-2H6z" />
+      </svg>
+    )
+  }
+  if (name === 'medicines') {
+    return (
+      <svg {...common}>
+        <path fill="currentColor" d="M10 3h4v7h7v4h-7v7h-4v-7H3v-4h7V3z" />
+      </svg>
+    )
+  }
+  if (name === 'menu') {
+    return (
+      <svg {...common}>
+        <path fill="currentColor" d="M6 3h2v8a2 2 0 1 1-2 0V3zm5 0h2v18h-2V3zm5 4h2v6a2 2 0 1 1-2 0V7z" />
       </svg>
     )
   }

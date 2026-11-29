@@ -172,7 +172,14 @@ export function createGroceryShop(client: SupabaseClient, name: string, category
 
 async function insertGroceryShop(client: SupabaseClient, name: string, category: ShopCategory): Promise<string> {
   const existing = await loadGroceryStores(client)
-  if (existing.length > 0) return existing[0].id
+  const match = existing.find((row) => row.category === category)
+  if (match) {
+    if (!(await catalogHasStarters(client, match.id, category))) {
+      await clearCatalog(client, match.id)
+      await seedCatalog(client, match.id, category)
+    }
+    return match.id
+  }
 
   const { data: userData, error: userError } = await client.auth.getUser()
   if (userError) throw new Error(userError.message)
@@ -194,6 +201,25 @@ async function insertGroceryShop(client: SupabaseClient, name: string, category:
   if (storeError) throw new Error(storeError.message)
   const storeId = String(store.id)
 
+  await seedCatalog(client, storeId, category)
+  return storeId
+}
+
+async function catalogHasStarters(client: SupabaseClient, storeId: string, category: ShopCategory): Promise<boolean> {
+  const names = new Set(STARTERS[category].groups.flatMap((group) => group.items.map((item) => item[0])))
+  const { data, error } = await client.from('products').select('name').eq('store_id', storeId)
+  if (error) throw new Error(error.message)
+  return (data ?? []).some((row) => names.has(String(row.name)))
+}
+
+async function clearCatalog(client: SupabaseClient, storeId: string): Promise<void> {
+  const { error: productError } = await client.from('products').delete().eq('store_id', storeId)
+  if (productError) throw new Error(productError.message)
+  const { error: categoryError } = await client.from('categories').delete().eq('store_id', storeId)
+  if (categoryError) throw new Error(categoryError.message)
+}
+
+async function seedCatalog(client: SupabaseClient, storeId: string, category: ShopCategory): Promise<void> {
   const starter = STARTERS[category]
   const categories = starter.groups.map((group) => ({
     id: crypto.randomUUID(),
@@ -224,7 +250,6 @@ async function insertGroceryShop(client: SupabaseClient, name: string, category:
   )
   const { error: productError } = await client.from('products').insert(products)
   if (productError) throw new Error(productError.message)
-  return storeId
 }
 
 function slug(value: string): string {

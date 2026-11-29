@@ -23,7 +23,8 @@
   --header-line: #e4e6f0;
 }
 
-.grocery[data-category='pharmacy'] {
+.grocery[data-category='pharmacy'],
+.grocery-home[data-category='pharmacy'] {
   --brand: #0d6e6e;
   --brand-dark: #004d4d;
   --brand-soft: #e0f2f1;
@@ -33,7 +34,9 @@
 }
 
 .grocery[data-category='bakery'],
-.grocery[data-category='restaurant'] {
+.grocery[data-category='restaurant'],
+.grocery-home[data-category='bakery'],
+.grocery-home[data-category='restaurant'] {
   --brand: #9e2a2b;
   --brand-dark: #6e1d1e;
   --brand-soft: #f5e4e4;
@@ -42,7 +45,8 @@
   --header-line: #eadfd6;
 }
 
-.grocery[data-category='retail'] {
+.grocery[data-category='retail'],
+.grocery-home[data-category='retail'] {
   --brand: #1a56a8;
   --brand-dark: #0d3d7a;
   --brand-soft: #e3f2fd;

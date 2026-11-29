@@ -43,7 +43,7 @@ import { formatWhen, periodWindow, todayYmd, type PeriodKind, type TimeWindow } 
 import { downloadText, salesReportCsv, salesReportFilename } from './reportFile'
 import { WaveChart } from './WaveChart'
 import { GroceryHome } from './GroceryHome'
-import { CategoryPick, GroceryPos } from './GroceryPos'
+import { CategoryPick } from './GroceryPos'
 import type { ShopCategory } from './grocery'
 import { Buying, Cash, Counts, Expiry, Promotions } from './ops'
 
@@ -118,17 +118,7 @@ function ShopHome({ client }: { client: SupabaseClient }) {
       </div>
     )
   }
-  if (category === 'grocery' || category === 'textile') {
-    return <GroceryHome client={client} category={category} onSignOut={leave} onOpenPortal={() => setScreen('portal')} />
-  }
-  return (
-    <GroceryPos
-      client={client}
-      category={category}
-      onSignOut={leave}
-      onOpenPortal={() => setScreen('portal')}
-    />
-  )
+  return <GroceryHome client={client} category={category} onSignOut={leave} onOpenPortal={() => setScreen('portal')} />
 }
 
 function currentLogo() {
