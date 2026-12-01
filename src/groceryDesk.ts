@@ -34,6 +34,9 @@ export type DeskSupplier = {
   contact: string
   phone: string
   email: string
+  address: string
+  terms: string
+  leadDays: number
 }
 
 export type BuyItem = {
@@ -310,7 +313,7 @@ export async function collectDeskCredit(
 export async function loadDeskSuppliers(client: SupabaseClient, storeId: string): Promise<DeskSupplier[]> {
   const { data, error } = await client
     .from('suppliers')
-    .select('local_id, name, contact_person, phone, email')
+    .select('local_id, name, contact_person, phone, email, address, payment_terms, lead_time_days')
     .eq('store_id', storeId)
     .eq('is_active', true)
     .order('name')
@@ -321,21 +324,37 @@ export async function loadDeskSuppliers(client: SupabaseClient, storeId: string)
     contact: String(row.contact_person ?? ''),
     phone: String(row.phone ?? ''),
     email: String(row.email ?? ''),
+    address: String(row.address ?? ''),
+    terms: String(row.payment_terms ?? ''),
+    leadDays: asNumber(row.lead_time_days) || 0,
   }))
 }
 
 export async function saveDeskSupplier(
   client: SupabaseClient,
   storeId: string,
-  input: { name: string; contact: string; phone: string },
+  input: { localId?: string; name: string; contact: string; phone: string; email?: string; address?: string; terms?: string; leadDays?: number },
 ): Promise<void> {
+  const row = {
+    name: input.name.trim(),
+    contact_person: input.contact.trim() || null,
+    phone: input.phone.trim() || null,
+    email: input.email?.trim() || null,
+    address: input.address?.trim() || null,
+    payment_terms: input.terms?.trim() || null,
+    lead_time_days: input.leadDays && input.leadDays > 0 ? input.leadDays : null,
+    updated_at: new Date().toISOString(),
+  }
+  if (input.localId) {
+    const { error } = await client.from('suppliers').update(row).eq('store_id', storeId).eq('local_id', input.localId)
+    if (error) throw new Error(error.message)
+    return
+  }
   const { error } = await client.from('suppliers').insert({
     id: crypto.randomUUID(),
     store_id: storeId,
     local_id: crypto.randomUUID(),
-    name: input.name.trim(),
-    contact_person: input.contact.trim() || null,
-    phone: input.phone.trim() || null,
+    ...row,
     is_active: true,
   })
   if (error) throw new Error(error.message)

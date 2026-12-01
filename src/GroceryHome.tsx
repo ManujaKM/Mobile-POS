@@ -1185,6 +1185,7 @@ function BuyingPane({
   const [lines, setLines] = useState<BuyItem[]>([])
   const [query, setQuery] = useState('')
   const [addingSupplier, setAddingSupplier] = useState(false)
+  const [selectedSupplier, setSelectedSupplier] = useState<DeskSupplier | null>(null)
   const [addingOrder, setAddingOrder] = useState(false)
   const [receiving, setReceiving] = useState<DeskPurchase | 'new' | null>(null)
   const [returning, setReturning] = useState<DeskGrn | null>(null)
@@ -1264,8 +1265,10 @@ function BuyingPane({
               <ul className="studio-list">
                 {visibleSuppliers.map((supplier) => (
                   <li key={supplier.localId}>
-                    <strong>{supplier.name}</strong>
-                    <span>{supplier.phone || 'No phone'}</span>
+                    <button type="button" onClick={() => setSelectedSupplier(supplier)}>
+                      <strong>{supplier.name}</strong>
+                      <span>{supplier.phone || 'No phone'}</span>
+                    </button>
                   </li>
                 ))}
               </ul>
@@ -1350,6 +1353,20 @@ function BuyingPane({
             )}
           </div>
         </>
+      ) : null}
+      {selectedSupplier ? (
+        <SupplierSheet
+          supplier={selectedSupplier}
+          orders={orders.filter((order) => order.supplierLocalId === selectedSupplier.localId)}
+          grns={grns.filter((grn) => grn.supplierLocalId === selectedSupplier.localId)}
+          symbol={store.currencySymbol}
+          onClose={() => setSelectedSupplier(null)}
+          onSave={async (input) => {
+            await saveDeskSupplier(client, store.id, { ...input, localId: selectedSupplier.localId })
+            setSelectedSupplier(null)
+            await reload()
+          }}
+        />
       ) : null}
       {receiving ? (
         <GrnSheet
@@ -1468,6 +1485,107 @@ function BuyingPane({
         </div>
       ) : null}
     </section>
+  )
+}
+
+function SupplierSheet({
+  supplier,
+  orders,
+  grns,
+  symbol,
+  onClose,
+  onSave,
+}: {
+  supplier: DeskSupplier
+  orders: DeskPurchase[]
+  grns: DeskGrn[]
+  symbol: string
+  onClose: () => void
+  onSave: (input: { name: string; contact: string; phone: string; email: string; address: string; terms: string; leadDays: number }) => Promise<void>
+}) {
+  const [editing, setEditing] = useState(false)
+  const [name, setName] = useState(supplier.name)
+  const [contact, setContact] = useState(supplier.contact)
+  const [phone, setPhone] = useState(supplier.phone)
+  const [email, setEmail] = useState(supplier.email)
+  const [address, setAddress] = useState(supplier.address)
+  const [terms, setTerms] = useState(supplier.terms)
+  const [leadDays, setLeadDays] = useState(supplier.leadDays ? String(supplier.leadDays) : '')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const facts = [
+    ['Phone', supplier.phone],
+    ['Contact', supplier.contact],
+    ['Email', supplier.email],
+    ['Address', supplier.address],
+    ['Payment terms', supplier.terms],
+    ['Lead time', supplier.leadDays ? `${supplier.leadDays} days` : ''],
+  ]
+
+  return (
+    <div className="g-sheet-wrap" role="presentation" onClick={onClose}>
+      <form
+        className="g-sheet"
+        onClick={(event) => event.stopPropagation()}
+        onSubmit={(event) => {
+          event.preventDefault()
+          setBusy(true)
+          onSave({ name, contact, phone, email, address, terms, leadDays: Number(leadDays) || 0 })
+            .catch((err: unknown) => {
+              setError(err instanceof Error ? err.message : 'Could not save the supplier')
+              setBusy(false)
+            })
+        }}
+      >
+        <header className="g-sheet-head">
+          <h2>{supplier.name}</h2>
+          <button type="button" className="grocery-close" onClick={onClose}>Close</button>
+        </header>
+        {editing ? (
+          <>
+            <label className="desk-field">Supplier name<input value={name} required onChange={(event) => setName(event.target.value)} /></label>
+            <label className="desk-field">Contact person<input value={contact} onChange={(event) => setContact(event.target.value)} /></label>
+            <label className="desk-field">Phone<input value={phone} onChange={(event) => setPhone(event.target.value)} /></label>
+            <label className="desk-field">Email<input value={email} onChange={(event) => setEmail(event.target.value)} /></label>
+            <label className="desk-field">Address<input value={address} onChange={(event) => setAddress(event.target.value)} /></label>
+            <label className="desk-field">Payment terms<input value={terms} placeholder="Net 30" onChange={(event) => setTerms(event.target.value)} /></label>
+            <label className="desk-field">Lead time (days)<input inputMode="numeric" value={leadDays} onChange={(event) => setLeadDays(event.target.value)} /></label>
+            {error ? <p className="g-error">{error}</p> : null}
+            <button type="submit" className="g-pay" disabled={busy}>{busy ? 'Saving…' : 'Save supplier'}</button>
+          </>
+        ) : (
+          <>
+            <ul className="stock-list">
+              {facts.map(([label, value]) => (
+                <li key={label}>
+                  <div>
+                    <strong>{label}</strong>
+                    <span>{value || 'Not set'}</span>
+                  </div>
+                </li>
+              ))}
+            </ul>
+            <h3>Purchase orders</h3>
+            {orders.length === 0 ? <p>No purchase orders for {supplier.name}.</p> : (
+              <ul className="desk-list">
+                {orders.map((order) => (
+                  <li key={order.id}><strong>{order.number}</strong><span>{order.status} · {money(order.total, symbol)}</span></li>
+                ))}
+              </ul>
+            )}
+            <h3>Goods receipts</h3>
+            {grns.length === 0 ? <p>No goods receipts for {supplier.name}.</p> : (
+              <ul className="desk-list">
+                {grns.map((grn) => (
+                  <li key={grn.id}><strong>{grn.number}</strong><span>{money(grn.total, symbol)} · {grn.items.length} {grn.items.length === 1 ? 'line' : 'lines'}</span></li>
+                ))}
+              </ul>
+            )}
+            <button type="button" className="g-pay" onClick={() => setEditing(true)}>Edit supplier</button>
+          </>
+        )}
+      </form>
+    </div>
   )
 }
 

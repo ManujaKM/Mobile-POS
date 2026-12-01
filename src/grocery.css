@@ -1540,13 +1540,19 @@
 }
 
 .studio-list li > button:only-child {
+  display: flex;
   flex: 1;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
   background: transparent;
   color: inherit;
   font-weight: 500;
   min-height: 0;
   padding: 0;
   text-align: left;
+  cursor: pointer;
 }
 
 .insight-row {
