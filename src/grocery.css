@@ -347,7 +347,7 @@
 .g-sheet-wrap {
   position: fixed;
   inset: 0;
-  z-index: 5;
+  z-index: 60;
   display: flex;
   align-items: flex-end;
   background: rgba(18, 23, 18, 0.45);
@@ -1121,12 +1121,13 @@
 
 .products-tabs {
   display: flex;
+  overflow-x: auto;
   border-bottom: 1px solid #ececec;
 }
 
 .products-tabs button {
   display: flex;
-  flex: 1;
+  flex: 1 0 auto;
   flex-direction: column;
   align-items: center;
   gap: 4px;
@@ -1294,6 +1295,7 @@
 
 .stock-list li {
   display: flex;
+  flex-wrap: wrap;
   justify-content: space-between;
   align-items: center;
   gap: 12px;
@@ -1305,6 +1307,46 @@
 
 .stock-list li.low {
   box-shadow: inset 3px 0 0 #f57c00;
+}
+
+.stock-list li.out {
+  box-shadow: inset 3px 0 0 #c62828;
+}
+
+.inv-kpis {
+  margin: 14px 0;
+}
+
+.inv-search {
+  margin-bottom: 12px;
+}
+
+.inv-tabs {
+  flex-wrap: wrap;
+  overflow: visible;
+}
+
+.inv-tabs button {
+  flex: 1 1 33%;
+  flex-direction: row;
+  justify-content: center;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.inv-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.stock-list input {
+  width: 88px;
+  min-height: 40px;
+  border: 1.5px solid var(--brand);
+  border-radius: 10px;
+  padding: 0 10px;
 }
 
 .stock-list span {
@@ -2044,6 +2086,10 @@
   .ice-menu svg {
     width: 22px;
     height: 22px;
+  }
+
+  .g-sheet {
+    padding-bottom: calc(88px + env(safe-area-inset-bottom));
   }
 
   .grocery-home .ice-tabs {

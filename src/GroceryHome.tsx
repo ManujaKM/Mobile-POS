@@ -11,6 +11,7 @@ import {
   type VoidRow,
 } from './data'
 import { CategoryPickLogos, GroceryPos } from './GroceryPos'
+import { InventoryPane } from './InventoryPane'
 import {
   adjustDeskStock,
   closeDeskShift,
@@ -66,7 +67,7 @@ import { readRememberedStore, writeRememberedStore } from './prefs'
 import { formatWhen, periodWindow, todayYmd } from './time'
 import './grocery.css'
 
-type Section = 'pos' | 'products' | 'buying' | 'orders' | 'customers' | 'reports' | 'assistant' | 'contact' | 'settings'
+type Section = 'pos' | 'products' | 'inventory' | 'buying' | 'orders' | 'customers' | 'reports' | 'assistant' | 'contact' | 'settings'
 
 const STORE_PICK = 'mentura-grocery-store'
 
@@ -164,6 +165,7 @@ export function GroceryHome({
         <nav className="grocery-nav" aria-label={`${sectionLabel} sections`}>
           <NavButton current={section} id="pos" label="POS" icon="pos" onOpen={open} />
           <NavButton current={section} id="products" label={catalog} icon={catalogIcon(category)} onOpen={open} />
+          <NavButton current={section} id="inventory" label="Inventory" icon="inventory" onOpen={open} />
           {category === 'restaurant' ? null : (
             <NavButton current={section} id="buying" label="Procurement" icon="buy" onOpen={open} />
           )}
@@ -218,7 +220,11 @@ export function GroceryHome({
             catalog={catalog}
             icon={catalogIcon(category)}
             onChanged={() => setRevision((value) => value + 1)}
+            onOpenInventory={() => open('inventory')}
           />
+        ) : null}
+        {section === 'inventory' && store ? (
+          <InventoryPane client={client} store={store} onChanged={() => setRevision((value) => value + 1)} />
         ) : null}
         {section === 'buying' && store && category !== 'restaurant' ? (
           <BuyingPane client={client} store={store} onChanged={() => setRevision((value) => value + 1)} />
@@ -265,6 +271,7 @@ export function GroceryHome({
         </nav>
       {moreOpen ? (
         <div className="ice-more" role="dialog" aria-label="More sections">
+          <button type="button" onClick={() => open('inventory')}>Inventory</button>
           <button type="button" onClick={() => open('customers')}>Customers</button>
           {category === 'restaurant' ? null : (
             <>
@@ -316,6 +323,13 @@ function NavGlyph({ name }: { name: string }) {
     return (
       <svg {...common}>
         <path fill="currentColor" d="M4 7h16v12H4V7zm2-3h12l1 2H5l1-2zm2 6v2h8V10H8z" />
+      </svg>
+    )
+  }
+  if (name === 'inventory') {
+    return (
+      <svg {...common}>
+        <path fill="currentColor" d="M4 4h7v7H4V4zm9 0h7v7h-7V4zM4 13h7v7H4v-7zm9 2h7v5h-7v-5z" />
       </svg>
     )
   }
@@ -689,16 +703,18 @@ function ProductsPane({
   catalog,
   icon,
   onChanged,
+  onOpenInventory,
 }: {
   client: SupabaseClient
   store: GroceryStore
   catalog: string
   icon: 'products' | 'fabrics' | 'medicines' | 'menu'
   onChanged: () => void
+  onOpenInventory: () => void
 }) {
   const [products, setProducts] = useState<DeskProduct[]>([])
   const [categories, setCategories] = useState<GroceryCategory[]>([])
-  const [tab, setTab] = useState<'products' | 'categories' | 'inventory'>('products')
+  const [tab, setTab] = useState<'products' | 'categories'>('products')
   const [query, setQuery] = useState('')
   const [error, setError] = useState('')
   const [editing, setEditing] = useState<DeskProduct | 'new' | null>(null)
@@ -724,12 +740,11 @@ function ProductsPane({
     return product.name.toLowerCase().includes(needle) || product.barcode.toLowerCase().includes(needle)
   })
   const categoryMatches = categories.filter((category) => category.name.toLowerCase().includes(needle))
-  const lowStock = products.filter((product) => product.active && product.reorderPoint > 0 && product.stockQty <= product.reorderPoint)
 
   return (
     <section className="products-screen">
       <header className="products-title">
-        <h1>{tab === 'inventory' ? 'Inventory' : catalog}</h1>
+        <h1>{catalog}</h1>
       </header>
       <div className="products-tabs" role="tablist">
         <button type="button" className={tab === 'products' ? 'on' : ''} onClick={() => { setTab('products'); setQuery('') }}>
@@ -740,7 +755,7 @@ function ProductsPane({
           <TabGlyph name="categories" />
           Categories
         </button>
-        <button type="button" className={tab === 'inventory' ? 'on' : ''} onClick={() => { setTab('inventory'); setQuery('') }}>
+        <button type="button" onClick={onOpenInventory}>
           <TabGlyph name="inventory" />
           Inventory
         </button>
@@ -831,47 +846,6 @@ function ProductsPane({
                 })}
               </div>
             )}
-          </div>
-        </>
-      ) : null}
-      {tab === 'inventory' ? (
-        <>
-          <div className="products-toolbar">
-            <label className="products-search">
-              <span className="sr">Search stock</span>
-              <input value={query} placeholder="Search stock..." onChange={(event) => setQuery(event.target.value)} />
-            </label>
-            <span className="products-count">{lowStock.length} to reorder</span>
-          </div>
-          <div className="products-body">
-            <ul className="stock-list">
-              {visible.map((product) => {
-                const low = product.reorderPoint > 0 && product.stockQty <= product.reorderPoint
-                return (
-                  <li key={product.id} className={low ? 'low' : ''}>
-                    <div>
-                      <strong>{product.name}</strong>
-                      <span>Stock {product.stockQty} {product.unit} · reorder {product.reorderPoint}</span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const next = window.prompt('Counted quantity', String(product.stockQty))
-                        if (next == null) return
-                        adjustDeskStock(client, store.id, product, Number(next) || 0, 'Counted on the till')
-                          .then(() => {
-                            onChanged()
-                            return reload()
-                          })
-                          .catch((err: unknown) => setError(err instanceof Error ? err.message : 'Could not update stock'))
-                      }}
-                    >
-                      Count
-                    </button>
-                  </li>
-                )
-              })}
-            </ul>
           </div>
         </>
       ) : null}

@@ -698,6 +698,152 @@ export async function closeDeskShift(client: SupabaseClient, storeId: string, sh
   })
 }
 
+export type StockMoveKind = 'restock' | 'adjustment' | 'damage'
+
+export type DeskMove = {
+  id: string
+  productLocalId: string
+  type: string
+  quantity: number
+  note: string
+  createdAt: string
+}
+
+export type DeskBatch = {
+  id: string
+  productLocalId: string
+  batchNumber: string
+  qty: number
+  costPrice: number
+  expiryDate: string | null
+  receivedAt: string
+}
+
+export async function loadDeskMoves(client: SupabaseClient, storeId: string): Promise<DeskMove[]> {
+  const { data, error } = await client
+    .from('stock_movements')
+    .select('id, product_local_id, type, quantity, note, created_at')
+    .eq('store_id', storeId)
+    .order('created_at', { ascending: false })
+    .limit(80)
+  if (error) throw new Error(error.message)
+  return (data ?? []).map((row) => ({
+    id: String(row.id),
+    productLocalId: String(row.product_local_id ?? ''),
+    type: String(row.type ?? ''),
+    quantity: asNumber(row.quantity),
+    note: String(row.note ?? ''),
+    createdAt: String(row.created_at ?? ''),
+  }))
+}
+
+export async function applyStockMove(
+  client: SupabaseClient,
+  storeId: string,
+  product: DeskProduct,
+  kind: StockMoveKind,
+  qty: number,
+  note: string,
+): Promise<void> {
+  const amount = round3(Math.abs(qty))
+  if (kind !== 'adjustment' && amount <= 0) throw new Error('Enter a quantity greater than zero')
+  const next =
+    kind === 'restock'
+      ? round3(product.stockQty + amount)
+      : kind === 'damage'
+        ? round3(Math.max(0, product.stockQty - amount))
+        : round3(Math.max(0, qty))
+  const delta = round3(next - product.stockQty)
+  const { error } = await client
+    .from('products')
+    .update({ stock_qty: next, updated_at: new Date().toISOString() })
+    .eq('id', product.id)
+    .eq('store_id', storeId)
+  if (error) throw new Error(error.message)
+  const { error: moveError } = await client.from('stock_movements').insert({
+    id: crypto.randomUUID(),
+    store_id: storeId,
+    local_id: crypto.randomUUID(),
+    product_local_id: product.localId,
+    type: kind,
+    quantity: delta,
+    note: note.trim() || kind,
+  })
+  if (moveError) throw new Error(moveError.message)
+}
+
+export async function loadDeskBatches(client: SupabaseClient, storeId: string): Promise<DeskBatch[]> {
+  const { data, error } = await client
+    .from('product_batches')
+    .select('id, product_local_id, batch_number, qty, cost_price, expiry_date, received_at')
+    .eq('store_id', storeId)
+    .order('received_at', { ascending: false })
+  if (error) throw new Error(error.message)
+  return (data ?? []).map((row) => ({
+    id: String(row.id),
+    productLocalId: String(row.product_local_id ?? ''),
+    batchNumber: String(row.batch_number ?? ''),
+    qty: asNumber(row.qty),
+    costPrice: asNumber(row.cost_price),
+    expiryDate: row.expiry_date == null ? null : String(row.expiry_date),
+    receivedAt: String(row.received_at ?? ''),
+  }))
+}
+
+export async function saveDeskBatch(
+  client: SupabaseClient,
+  storeId: string,
+  product: DeskProduct,
+  input: { batchNumber: string; qty: number; cost: number; expiry: string },
+): Promise<void> {
+  const qty = round3(input.qty)
+  if (qty <= 0) throw new Error('Enter a batch quantity')
+  const { error } = await client.from('product_batches').insert({
+    id: crypto.randomUUID(),
+    store_id: storeId,
+    product_local_id: product.localId,
+    batch_number: input.batchNumber.trim() || `B-${Date.now()}`,
+    qty,
+    cost_price: round2(input.cost),
+    expiry_date: input.expiry || null,
+    status: 'active',
+    received_at: new Date().toISOString(),
+  })
+  if (error) throw new Error(error.message)
+  await applyStockMove(client, storeId, product, 'restock', qty, `Batch ${input.batchNumber.trim() || 'received'}`)
+}
+
+export async function completeStockTake(
+  client: SupabaseClient,
+  storeId: string,
+  lines: { product: DeskProduct; counted: number }[],
+): Promise<void> {
+  const id = crypto.randomUUID()
+  const { error } = await client.from('stock_takes').insert({
+    id,
+    store_id: storeId,
+    stock_take_number: `ST-${Date.now()}`,
+    status: 'completed',
+    notes: 'Counted on the till',
+    completed_at: new Date().toISOString(),
+  })
+  if (error) throw new Error(error.message)
+  for (const line of lines) {
+    const counted = round3(line.counted)
+    await client.from('stock_take_items').insert({
+      id: crypto.randomUUID(),
+      stock_take_id: id,
+      store_id: storeId,
+      product_local_id: line.product.localId,
+      expected_qty: line.product.stockQty,
+      counted_qty: counted,
+    })
+    if (counted !== line.product.stockQty) {
+      await adjustDeskStock(client, storeId, line.product, counted, 'Stock take')
+    }
+  }
+}
+
 export async function saveStoreProfile(
   client: SupabaseClient,
   store: GroceryStore,
