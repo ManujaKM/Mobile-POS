@@ -58,6 +58,56 @@ export function saveTillSettings(storeId: string, settings: TillSettings) {
   localStorage.setItem(tillKey(storeId), JSON.stringify(settings))
 }
 
+export type PrinterSettings = {
+  enabled: boolean
+  autoPrint: boolean
+  paper: '58' | '80'
+  connection: 'device' | 'network'
+  printerIp: string
+  printerPort: number
+}
+
+const PRINTER_DEFAULTS: PrinterSettings = {
+  enabled: true,
+  autoPrint: true,
+  paper: '80',
+  connection: 'device',
+  printerIp: '',
+  printerPort: 9100,
+}
+
+function printerKey(storeId: string) {
+  return `mentura-printer-${storeId}`
+}
+
+export function loadPrinterSettings(storeId: string): PrinterSettings {
+  try {
+    const raw = localStorage.getItem(printerKey(storeId))
+    if (!raw) return { ...PRINTER_DEFAULTS }
+    const saved = JSON.parse(raw) as Partial<PrinterSettings>
+    const paper = saved.paper === '58' ? '58' : '80'
+    const connection = saved.connection === 'network' ? 'network' : 'device'
+    const port = Number(saved.printerPort)
+    return {
+      ...PRINTER_DEFAULTS,
+      ...saved,
+      paper,
+      connection,
+      printerIp: String(saved.printerIp ?? ''),
+      printerPort: port >= 1 && port <= 65535 ? port : 9100,
+      enabled: saved.enabled !== false,
+      autoPrint: saved.autoPrint !== false,
+    }
+  } catch {
+    return { ...PRINTER_DEFAULTS }
+  }
+}
+
+export function savePrinterSettings(storeId: string, settings: PrinterSettings) {
+  localStorage.setItem(printerKey(storeId), JSON.stringify(settings))
+  document.documentElement.dataset.paper = settings.paper
+}
+
 export type ModifierOption = { id: string; name: string; price: number }
 export type ModifierGroup = {
   id: string

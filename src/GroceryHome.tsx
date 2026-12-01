@@ -13,7 +13,7 @@ import {
 import { CategoryPickLogos, GroceryPos } from './GroceryPos'
 import { InventoryPane } from './InventoryPane'
 import { KitchenPane, ModifierSheet, PrescriptionsPane, RecipeSheet, TablesPane } from './ShopPanes'
-import { loadTillSettings, loyaltyBalance, saveTillSettings, shopFlags, type TillSettings } from './shopExtras'
+import { loadPrinterSettings, loadTillSettings, loyaltyBalance, savePrinterSettings, saveTillSettings, shopFlags, type PrinterSettings, type TillSettings } from './shopExtras'
 import {
   adjustDeskStock,
   closeDeskShift,
@@ -2299,7 +2299,25 @@ function SettingsPane({
   const [editing, setEditing] = useState<null | 'name' | 'tagline' | 'address' | 'phone' | 'currency' | 'tax'>(null)
   const [draft, setDraft] = useState('')
   const [till, setTill] = useState<TillSettings>(() => loadTillSettings(store.id))
+  const [printer, setPrinter] = useState<PrinterSettings>(() => loadPrinterSettings(store.id))
+  const [testingPrint, setTestingPrint] = useState(false)
   const flags = shopFlags(category)
+
+  useEffect(() => {
+    if (!testingPrint) return
+    document.documentElement.dataset.paper = printer.paper
+    const timer = window.setTimeout(() => {
+      window.print()
+      setTestingPrint(false)
+    }, 200)
+    return () => window.clearTimeout(timer)
+  }, [testingPrint, printer.paper])
+
+  function updatePrinter(next: PrinterSettings) {
+    setPrinter(next)
+    savePrinterSettings(store.id, next)
+    setSaved('Printer settings saved')
+  }
 
   useEffect(() => {
     Promise.all([loadDeskPromotions(client, store.id), loadOpenShift(client, store.id)])
@@ -2645,6 +2663,75 @@ function SettingsPane({
             </label>
           </>
         ) : null}
+        <p className="settings-kicker">Receipt printer</p>
+        <button type="button" className="settings-row" onClick={() => updatePrinter({ ...printer, enabled: !printer.enabled })}>
+          <div>
+            <strong>Enable receipt printer</strong>
+            <span>{printer.enabled ? 'Bills can print from this till' : 'Printing is off'}</span>
+          </div>
+          <span className="pencil">{printer.enabled ? 'On' : 'Off'}</span>
+        </button>
+        {printer.enabled ? (
+          <>
+            <div className="bill-field">
+              Paper width
+              <span className="printer-choices">
+                <button type="button" className={printer.paper === '58' ? 'on' : ''} onClick={() => updatePrinter({ ...printer, paper: '58' })}>58 mm</button>
+                <button type="button" className={printer.paper === '80' ? 'on' : ''} onClick={() => updatePrinter({ ...printer, paper: '80' })}>80 mm</button>
+              </span>
+            </div>
+            <div className="bill-field">
+              Connection
+              <span className="printer-choices">
+                <button type="button" className={printer.connection === 'device' ? 'on' : ''} onClick={() => updatePrinter({ ...printer, connection: 'device' })}>This device</button>
+                <button type="button" className={printer.connection === 'network' ? 'on' : ''} onClick={() => updatePrinter({ ...printer, connection: 'network' })}>Network</button>
+              </span>
+            </div>
+            {printer.connection === 'network' ? (
+              <>
+                <label className="bill-field">
+                  Printer IP address
+                  <input
+                    value={printer.printerIp}
+                    placeholder="192.168.1.50"
+                    inputMode="decimal"
+                    onChange={(event) => updatePrinter({ ...printer, printerIp: event.target.value.trim() })}
+                  />
+                </label>
+                <label className="bill-field">
+                  Printer port
+                  <input
+                    inputMode="numeric"
+                    value={printer.printerPort ? String(printer.printerPort) : ''}
+                    onChange={(event) => {
+                      const port = Number(event.target.value.replace(/\D/g, '').slice(0, 5))
+                      updatePrinter({ ...printer, printerPort: port > 65535 ? 65535 : port })
+                    }}
+                    onBlur={() => {
+                      if (printer.printerPort >= 1) return
+                      updatePrinter({ ...printer, printerPort: 9100 })
+                    }}
+                  />
+                </label>
+              </>
+            ) : null}
+            <p className="printer-note">
+              {printer.connection === 'network'
+                ? `Network printer${printer.printerIp ? ` ${printer.printerIp}:${printer.printerPort || 9100}` : ''}. This phone still sends the bill through its print dialog.`
+                : 'Uses this phone’s print dialog, including AirPrint and printers already saved on the device.'}
+            </p>
+            <button type="button" className="settings-row" onClick={() => updatePrinter({ ...printer, autoPrint: !printer.autoPrint })}>
+              <div>
+                <strong>Print after payment</strong>
+                <span>{printer.autoPrint ? 'Opens the print dialog after each sale' : 'Print only from the Print receipt button'}</span>
+              </div>
+              <span className="pencil">{printer.autoPrint ? 'On' : 'Off'}</span>
+            </button>
+            <button type="button" className="settings-outline" onClick={() => setTestingPrint(true)} disabled={testingPrint}>
+              {testingPrint ? 'Printing…' : 'Test print'}
+            </button>
+          </>
+        ) : null}
         <button
           type="button"
           className="settings-outline"
@@ -2752,6 +2839,19 @@ function SettingsPane({
             </label>
             <button type="submit" className="g-pay">Save</button>
           </form>
+        </div>
+      ) : null}
+      {testingPrint ? (
+        <div className="g-done print-sample">
+          <article className="customer-bill">
+            <header className="bill-shop">
+              <strong>{name || store.name}</strong>
+              <span>Printer test</span>
+            </header>
+            <p>{printer.paper} mm receipt</p>
+            <p>{printer.connection === 'network' ? `${printer.printerIp || 'No IP'}:${printer.printerPort || 9100}` : 'This device'}</p>
+            <p className="bill-footer">If this prints, the receipt printer is ready.</p>
+          </article>
         </div>
       ) : null}
     </section>

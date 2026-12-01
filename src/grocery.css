@@ -1714,6 +1714,39 @@
   color: var(--brand);
 }
 
+.printer-choices {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.printer-choices button {
+  min-height: 42px;
+  border: 0;
+  border-radius: 0;
+  background: #fff;
+  color: #555;
+  font-weight: 650;
+}
+
+.printer-choices button + button {
+  border-left: 1px solid var(--line);
+}
+
+.printer-choices button.on {
+  background: var(--brand-soft);
+  color: var(--brand);
+}
+
+.printer-note {
+  margin: 0 0 8px;
+  color: #757575;
+  font-size: 0.85rem;
+}
+
 .settings-kicker {
   margin: 18px 0 8px;
   color: #8a8a8a;
@@ -2682,5 +2715,12 @@
     display: block;
     box-shadow: none;
     margin: 0 auto;
+    width: 80mm;
+    max-width: 80mm;
+  }
+
+  html[data-paper='58'] .g-done .customer-bill {
+    width: 58mm;
+    max-width: 58mm;
   }
 }

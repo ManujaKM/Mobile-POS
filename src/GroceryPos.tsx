@@ -38,6 +38,7 @@ import { loadDeskCustomers, loadDeskPromotions, loadOpenShift, openDeskShift, re
 import {
   addLoyaltyPoints,
   earnPoints,
+  loadPrinterSettings,
   loadTables,
   loadTickets,
   loadTillSettings,
@@ -124,7 +125,10 @@ export function GroceryPos({
   const flags = shopFlags(category)
 
   useEffect(() => {
-    if (sheet !== 'done' || !receipt) return
+    if (sheet !== 'done' || !receipt || !storeId) return
+    const printer = loadPrinterSettings(storeId)
+    document.documentElement.dataset.paper = printer.paper
+    if (!printer.enabled || !printer.autoPrint) return
     const order = receipt.copy.orderNumber
     if (printedBill.current === order) return
     const timer = window.setTimeout(() => {
@@ -132,7 +136,7 @@ export function GroceryPos({
       window.print()
     }, 250)
     return () => window.clearTimeout(timer)
-  }, [sheet, receipt])
+  }, [sheet, receipt, storeId])
 
   useEffect(() => {
     let active = true
@@ -226,6 +230,7 @@ export function GroceryPos({
   useEffect(() => {
     if (!storeId) return
     setTill(loadTillSettings(storeId))
+    document.documentElement.dataset.paper = loadPrinterSettings(storeId).paper
     loadDeskPromotions(client, storeId).then(setPromos).catch(() => setPromos([]))
   }, [client, storeId])
 
@@ -1083,7 +1088,14 @@ export function GroceryPos({
                   <p className="g-ok">Payment successful</p>
                   {receipt.copy.showChange ? <p className="g-ok">Give change {receipt.copy.change}</p> : null}
                   {receipt.stockWarning ? <p className="g-error">Sale saved. Stock did not update: {receipt.stockWarning}</p> : null}
-                  <button type="button" className="g-pay ghost" onClick={() => window.print()}>
+                  <button
+                    type="button"
+                    className="g-pay ghost"
+                    onClick={() => {
+                      if (storeId) document.documentElement.dataset.paper = loadPrinterSettings(storeId).paper
+                      window.print()
+                    }}
+                  >
                     Print receipt
                   </button>
                   <button
