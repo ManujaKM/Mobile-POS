@@ -664,7 +664,7 @@ export async function openDeskShift(client: SupabaseClient, storeId: string, ope
   if (error) throw new Error(error.message)
 }
 
-export async function closeDeskShift(client: SupabaseClient, storeId: string, shift: DeskShift, actual: number): Promise<void> {
+export async function closeDeskShift(client: SupabaseClient, storeId: string, shift: DeskShift, actual: number): Promise<number> {
   const { data, error } = await client
     .from('orders')
     .select('total, payment_method')
@@ -696,6 +696,7 @@ export async function closeDeskShift(client: SupabaseClient, storeId: string, sh
     amount: counted,
     reason: 'Shift closed',
   })
+  return round2(counted - expected)
 }
 
 export type StockMoveKind = 'restock' | 'adjustment' | 'damage'

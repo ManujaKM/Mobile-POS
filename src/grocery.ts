@@ -54,16 +54,31 @@ export type GroceryProduct = {
   unit: string
 }
 
+export type LineExtra = { name: string; price: number }
+
 export type CartLine = {
   product: GroceryProduct
   qty: number
   price?: number
+  extras?: LineExtra[]
 }
 
 export type PayMethod = 'cash' | 'card' | 'upi' | 'credit'
 
+export function lineKey(line: CartLine): string {
+  const extra = (line.extras ?? []).map((item) => item.name).join('|')
+  return extra ? `${line.product.id}:${extra}` : line.product.id
+}
+
 export function linePrice(line: CartLine): number {
-  return line.price ?? line.product.price
+  const base = line.price ?? line.product.price
+  const extra = (line.extras ?? []).reduce((sum, item) => sum + item.price, 0)
+  return round2(base + extra)
+}
+
+export function lineTitle(line: CartLine): string {
+  const extra = (line.extras ?? []).map((item) => item.name).join(', ')
+  return extra ? `${line.product.name} (${extra})` : line.product.name
 }
 
 export type CompletedSale = {
@@ -105,13 +120,20 @@ export function lineSubtotal(price: number, qty: number): number {
   return round2(price * qty)
 }
 
-export function saleTotals(lines: CartLine[], taxRate: number, discount: number) {
+export function saleTotals(
+  lines: CartLine[],
+  taxRate: number,
+  discount: number,
+  extras?: { servicePercent?: number; cover?: number },
+) {
   const subtotal = round2(lines.reduce((sum, line) => sum + lineSubtotal(linePrice(line), line.qty), 0))
   const discountAmount = round2(Math.min(Math.max(0, discount), subtotal))
   const taxable = round2(subtotal - discountAmount)
   const tax = round2(taxable * taxRate)
-  const total = round2(taxable + tax)
-  return { subtotal, discountAmount, tax, total }
+  const service = round2(taxable * ((extras?.servicePercent ?? 0) / 100))
+  const cover = round2(Math.max(0, extras?.cover ?? 0))
+  const total = round2(taxable + tax + service + cover)
+  return { subtotal, discountAmount, tax, service, cover, total }
 }
 
 export function qtyStep(unit: string): number {
@@ -376,9 +398,10 @@ export async function completeGrocerySale(
   method: PayMethod,
   tendered: number | null,
   customerLocalId?: string,
+  extras?: { servicePercent?: number; cover?: number; orderType?: string; tableLabel?: string; prescription?: string },
 ): Promise<CompletedSale> {
   if (lines.length === 0) throw new Error('Add a product before taking payment')
-  const totals = saleTotals(lines, taxRate, discount)
+  const totals = saleTotals(lines, taxRate, discount, extras)
   if (method === 'cash') {
     const paid = tendered ?? 0
     if (paid + 0.009 < totals.total) throw new Error('Cash received is less than the total')
@@ -407,6 +430,11 @@ export async function completeGrocerySale(
     is_credit_sale: method === 'credit',
     credit_customer_id: method === 'credit' ? customerLocalId : null,
     customer_local_id: customerLocalId || null,
+    order_type: extras?.orderType || null,
+    table_label: extras?.tableLabel || null,
+    service_charge: totals.service,
+    cover_charge: totals.cover,
+    prescription_no: extras?.prescription || null,
     completed_at: completedAt,
   })
   if (orderError) throw new Error(orderError.message)
@@ -416,7 +444,7 @@ export async function completeGrocerySale(
       id: uuidv5(String(index + 1), orderId),
       order_id: orderId,
       product_id: line.product.id,
-      product_name: line.product.name,
+      product_name: lineTitle(line),
       quantity: line.qty,
       unit_price: linePrice(line),
       discount_amount: 0,

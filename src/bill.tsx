@@ -1,5 +1,6 @@
 import {
   linePrice,
+  lineTitle,
   lineSubtotal,
   qtyLabel,
   type CartLine,
@@ -250,7 +251,7 @@ export function saleBill(input: {
     date: stamp.date,
     time: stamp.time,
     lines: input.lines.map((line) => ({
-      name: line.product.name,
+      name: lineTitle(line),
       qty: `${qtyLabel(line.qty)} ${unitWord(line.product.unit)}`,
       listPrice: amount(line.product.price),
       discPrice: amount(linePrice(line)),

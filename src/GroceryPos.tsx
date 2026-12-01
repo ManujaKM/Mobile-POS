@@ -9,8 +9,10 @@ import textileLogo from './assets/textile-logo.png'
 import {
   completeGrocerySale,
   isWeighed,
+  lineKey,
   linePrice,
   lineSubtotal,
+  lineTitle,
   loadGroceryCatalog,
   loadGroceryStores,
   money,
@@ -23,6 +25,7 @@ import {
   shopTitle,
   type CartLine,
   type GroceryCategory,
+  type LineExtra,
   type GroceryProduct,
   type GroceryStore,
   type PayMethod,
@@ -31,7 +34,21 @@ import {
 import { loadPeriodSummary } from './data'
 import { CustomerBill, loadBill, loadStoreLogo, saleBill, type BillCopy, type BillLayout } from './bill'
 import { IceScan } from './IceScan'
-import { loadDeskCustomers, loadOpenShift, openDeskShift, recordCashMove, type DeskCustomer, type DeskShift } from './groceryDesk'
+import { loadDeskCustomers, loadDeskPromotions, loadOpenShift, openDeskShift, recordCashMove, type DeskCustomer, type DeskPromotion, type DeskShift } from './groceryDesk'
+import {
+  addLoyaltyPoints,
+  earnPoints,
+  loadTables,
+  loadTickets,
+  loadTillSettings,
+  loyaltyBalance,
+  modifiersFor,
+  redeemDiscount,
+  saveTickets,
+  shopFlags,
+  type KitchenTicket,
+  type TillSettings,
+} from './shopExtras'
 import { readRememberedStore, writeRememberedStore } from './prefs'
 import { periodWindow } from './time'
 import './grocery.css'
@@ -42,7 +59,7 @@ function heldKey(category: ShopCategory): string {
   return `mentura-held-bills-${category}`
 }
 
-type Sheet = 'cart' | 'pay' | 'done' | 'weigh' | 'recall' | 'shift' | 'cash' | null
+type Sheet = 'cart' | 'pay' | 'done' | 'weigh' | 'recall' | 'shift' | 'cash' | 'modifiers' | null
 
 const STORE_PICK = 'mentura-grocery-store'
 
@@ -94,7 +111,17 @@ export function GroceryPos({
   const [showCustomers, setShowCustomers] = useState(false)
   const [mobileCart, setMobileCart] = useState(false)
   const [scanning, setScanning] = useState(false)
+  const [till, setTill] = useState<TillSettings>(() => loadTillSettings(''))
+  const [promos, setPromos] = useState<DeskPromotion[]>([])
+  const [orderType, setOrderType] = useState<'dine-in' | 'takeaway' | 'delivery'>('dine-in')
+  const [tableLabel, setTableLabel] = useState('')
+  const [rxNumber, setRxNumber] = useState('')
+  const [redeemPoints, setRedeemPoints] = useState('')
+  const [modifierProduct, setModifierProduct] = useState<GroceryProduct | null>(null)
+  const [modifierPick, setModifierPick] = useState<Record<string, string>>({})
+  const [pendingExtras, setPendingExtras] = useState<LineExtra[]>([])
   const printedBill = useRef('')
+  const flags = shopFlags(category)
 
   useEffect(() => {
     if (sheet !== 'done' || !receipt) return
@@ -151,9 +178,10 @@ export function GroceryPos({
   const store = stores?.find((row) => row.id === storeId) ?? null
   const symbol = store?.currencySymbol || 'Rs'
   const discountValue = Number(discount) || 0
+  const serviceExtras = flags.tables && orderType === 'dine-in' ? { servicePercent: till.servicePercent, cover: till.coverCharge } : undefined
   const totals = useMemo(
-    () => saleTotals(cart, store?.taxRate ?? 0, discountValue),
-    [cart, store?.taxRate, discountValue],
+    () => saleTotals(cart, store?.taxRate ?? 0, discountValue, serviceExtras),
+    [cart, store?.taxRate, discountValue, serviceExtras?.servicePercent, serviceExtras?.cover],
   )
   useEffect(() => {
     if (!docked || !store) return
@@ -195,36 +223,51 @@ export function GroceryPos({
     })
   }, [products, query, categoryId])
 
-  function addLine(product: GroceryProduct, qty: number) {
+  useEffect(() => {
+    if (!storeId) return
+    setTill(loadTillSettings(storeId))
+    loadDeskPromotions(client, storeId).then(setPromos).catch(() => setPromos([]))
+  }, [client, storeId])
+
+  function addLine(product: GroceryProduct, qty: number, extras: LineExtra[] = []) {
     if (qty <= 0) return
     setError('')
+    const key = lineKey({ product, qty, extras })
     setCart((current) => {
-      const existing = current.find((line) => line.product.id === product.id)
-      if (!existing) return [...current, { product, qty: round3(qty) }]
-      return current.map((line) =>
-        line.product.id === product.id ? { ...line, qty: round3(line.qty + qty) } : line,
-      )
+      const existing = current.find((line) => lineKey(line) === key)
+      if (!existing) return [...current, { product, qty: round3(qty), extras }]
+      return current.map((line) => (lineKey(line) === key ? { ...line, qty: round3(line.qty + qty) } : line))
     })
+    setPendingExtras([])
   }
 
   function addProduct(product: GroceryProduct) {
-    if (product.stockQty <= 0) {
+    if (!till.allowNegativeStock && product.stockQty <= 0) {
       setError(`${product.name} is out of stock. Edit it and set the stock before selling.`)
       return
     }
+    const groups = flags.modifiers && store ? modifiersFor(store.id, product.id) : []
+    if (groups.length > 0) {
+      setModifierProduct(product)
+      setModifierPick({})
+      setPendingExtras([])
+      setSheet('modifiers')
+      return
+    }
     if (isWeighed(product.unit)) {
+      setPendingExtras([])
       setWeighProduct(product)
       setWeighQty('1')
       setSheet('weigh')
       return
     }
-    addLine(product, 1)
+    addLine(product, 1, [])
   }
 
-  function changeQty(productId: string, delta: number) {
+  function changeQty(key: string, delta: number) {
     setCart((current) =>
       current.flatMap((line) => {
-        if (line.product.id !== productId) return [line]
+        if (lineKey(line) !== key) return [line]
         const next = round3(line.qty + delta)
         if (next <= 0) return []
         return [{ ...line, qty: next }]
@@ -237,7 +280,7 @@ export function GroceryPos({
     const code = query.trim().toLowerCase()
     if (!code) return
     const match = products.find((product) => product.barcode.trim().toLowerCase() === code)
-    if (!match || match.stockQty <= 0) return
+    if (!match || (!till.allowNegativeStock && match.stockQty <= 0)) return
     addProduct(match)
     setQuery('')
   }
@@ -268,6 +311,13 @@ export function GroceryPos({
       const paidMethod = method
       const paidTendered = method === 'cash' ? Number(tendered) : null
       const paidCustomer = customerName || 'Walk-in customer'
+      const saleExtras = {
+        servicePercent: serviceExtras?.servicePercent ?? 0,
+        cover: serviceExtras?.cover ?? 0,
+        orderType: flags.tables ? orderType : undefined,
+        tableLabel: flags.tables && orderType === 'dine-in' ? tableLabel : undefined,
+        prescription: flags.prescriptions ? rxNumber.trim() : undefined,
+      }
       const sale = await completeGrocerySale(
         client,
         store.id,
@@ -277,7 +327,26 @@ export function GroceryPos({
         paidMethod,
         paidTendered,
         customerId || undefined,
+        saleExtras,
       )
+      if (flags.loyalty && till.loyaltyEnabled && customerId) {
+        const spent = Number(redeemPoints) || 0
+        if (spent > 0) addLoyaltyPoints(store.id, customerId, -spent)
+        addLoyaltyPoints(store.id, customerId, earnPoints(sale.total, till))
+      }
+      if (flags.kitchen && orderType !== 'delivery') {
+        const tickets = loadTickets(store.id)
+        const ticket: KitchenTicket = {
+          id: crypto.randomUUID(),
+          number: sale.orderNumber,
+          table: orderType === 'dine-in' ? tableLabel || 'Dine in' : 'Takeaway',
+          orderType,
+          items: sold.map((line) => ({ name: lineTitle(line), qty: line.qty })),
+          status: 'sent',
+          createdAt: new Date().toISOString(),
+        }
+        saveTickets(store.id, [ticket, ...tickets].slice(0, 40))
+      }
       setReceipt({
         stockWarning: sale.stockWarning,
         layout: loadBill(store.id),
@@ -304,6 +373,8 @@ export function GroceryPos({
       setTicket(ticketStamp())
       setSheet('done')
       setTendered('')
+      setRedeemPoints('')
+      setRxNumber('')
       const fresh = await loadGroceryCatalog(client, store.id)
       setProducts(fresh.products)
     } catch (err) {
@@ -349,17 +420,17 @@ export function GroceryPos({
   const orderLines = (
     <ul className="g-lines">
       {cart.map((line) => (
-        <li key={line.product.id} className="g-line">
+        <li key={lineKey(line)} className="g-line">
           <div>
-            <p className="g-line-name">{line.product.name}</p>
+            <p className="g-line-name">{lineTitle(line)}</p>
             <p className="g-line-meta">{money(lineSubtotal(linePrice(line), line.qty), symbol)}</p>
           </div>
           <div className="g-stepper">
-            <button type="button" aria-label={`Decrease ${line.product.name}`} onClick={() => changeQty(line.product.id, -qtyStep(line.product.unit))}>
+            <button type="button" aria-label={`Decrease ${line.product.name}`} onClick={() => changeQty(lineKey(line), -qtyStep(line.product.unit))}>
               −
             </button>
             <span>{qtyLabel(line.qty)}</span>
-            <button type="button" aria-label={`Increase ${line.product.name}`} onClick={() => changeQty(line.product.id, qtyStep(line.product.unit))}>
+            <button type="button" aria-label={`Increase ${line.product.name}`} onClick={() => changeQty(lineKey(line), qtyStep(line.product.unit))}>
               +
             </button>
           </div>
@@ -443,6 +514,23 @@ export function GroceryPos({
       <button type="button" className="ice-scan-open" onClick={() => setScanning(true)}>
         Scan barcode
       </button>
+      {flags.tables ? (
+        <div className="grocery-chips">
+          {(['dine-in', 'takeaway', 'delivery'] as const).map((type) => (
+            <button key={type} type="button" className={orderType === type ? 'on' : ''} onClick={() => setOrderType(type)}>
+              {type === 'dine-in' ? 'Dine in' : type === 'takeaway' ? 'Takeaway' : 'Delivery'}
+            </button>
+          ))}
+          {orderType === 'dine-in' ? (
+            <select aria-label="Table" value={tableLabel} onChange={(event) => setTableLabel(event.target.value)}>
+              <option value="">No table</option>
+              {loadTables(store.id).map((table) => (
+                <option key={table.id} value={table.label}>{table.label} · {table.status}</option>
+              ))}
+            </select>
+          ) : null}
+        </div>
+      ) : null}
 
       {categories.length > 0 ? (
         <div className="grocery-chips">
@@ -474,23 +562,24 @@ export function GroceryPos({
         ) : null}
         {visible.map((product) => {
           const out = product.stockQty <= 0
-          const low = !out && product.reorderPoint > 0 && product.stockQty <= product.reorderPoint
-          const picked = cart.find((line) => line.product.id === product.id)
+          const floor = Math.max(product.reorderPoint, till.lowStockThreshold)
+          const low = !out && floor > 0 && product.stockQty <= floor
+          const pickedQty = cart.filter((line) => line.product.id === product.id).reduce((sum, line) => sum + line.qty, 0)
           return (
             <button
               key={product.id}
               type="button"
-              className={picked ? 'g-card ice-picked' : 'g-card'}
+              className={pickedQty > 0 ? 'g-card ice-picked' : 'g-card'}
               onClick={() => addProduct(product)}
             >
               <span className="g-art">
                 <BagIcon />
                 {low ? (
                   <span className="g-badge">
-                    Low: {qtyLabel(product.stockQty)} {product.unit}
+                    {flags.minStock ? 'Restock' : 'Low'}: {qtyLabel(product.stockQty)} {product.unit}
                   </span>
                 ) : null}
-                {picked ? <span className="ice-picked-qty">{qtyLabel(picked.qty)}</span> : null}
+                {pickedQty > 0 ? <span className="ice-picked-qty">{qtyLabel(pickedQty)}</span> : null}
               </span>
               <span className="g-meta">
                 <span className="g-name">{product.name}</span>
@@ -553,7 +642,28 @@ export function GroceryPos({
               <span>Discount</span>
               <input aria-label="Discount" inputMode="decimal" value={discount} onChange={(event) => setDiscount(event.target.value)} />
             </label>
+            {promos.some((promo) => promo.active) ? (
+              <label>
+                <span>Promotion</span>
+                <select
+                  aria-label="Promotion"
+                  defaultValue=""
+                  onChange={(event) => {
+                    const promo = promos.find((item) => item.id === event.target.value)
+                    if (!promo) return
+                    setDiscount(String(Math.round(totals.subtotal * (promo.value / 100) * 100) / 100))
+                  }}
+                >
+                  <option value="">None</option>
+                  {promos.filter((promo) => promo.active).map((promo) => (
+                    <option key={promo.id} value={promo.id}>{promo.name} · {promo.value}%</option>
+                  ))}
+                </select>
+              </label>
+            ) : null}
             <p><span>Tax ({Math.round(store.taxRate * 100)}%)</span><strong>{money(totals.tax, symbol)}</strong></p>
+            {totals.service > 0 ? <p><span>Service</span><strong>{money(totals.service, symbol)}</strong></p> : null}
+            {totals.cover > 0 ? <p><span>Cover</span><strong>{money(totals.cover, symbol)}</strong></p> : null}
             <p className="pos-grand"><span>TOTAL</span><strong>{money(totals.total, symbol)}</strong></p>
           </div>
           <button type="button" className="pos-customer" onClick={() => setShowCustomers((open) => !open)}>
@@ -610,7 +720,7 @@ export function GroceryPos({
                   event.preventDefault()
                   const qty = Number(weighQty)
                   if (!Number.isFinite(qty) || qty <= 0) return
-                  addLine(weighProduct, qty)
+                  addLine(weighProduct, qty, pendingExtras)
                   setSheet(null)
                 }}
               >
@@ -630,6 +740,54 @@ export function GroceryPos({
               </form>
             ) : null}
 
+            {sheet === 'modifiers' && modifierProduct && store ? (
+              <form
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  const groups = modifiersFor(store.id, modifierProduct.id)
+                  const extras: LineExtra[] = []
+                  for (const group of groups) {
+                    const picked = group.options.find((option) => option.id === modifierPick[group.id])
+                    if (group.required && !picked) {
+                      setError(`Choose ${group.name}`)
+                      return
+                    }
+                    if (picked) extras.push({ name: picked.name, price: picked.price })
+                  }
+                  setError('')
+                  if (isWeighed(modifierProduct.unit)) {
+                    setPendingExtras(extras)
+                    setWeighProduct(modifierProduct)
+                    setWeighQty('1')
+                    setSheet('weigh')
+                    return
+                  }
+                  addLine(modifierProduct, 1, extras)
+                  setSheet(null)
+                }}
+              >
+                <header className="g-sheet-head">
+                  <h2>{modifierProduct.name}</h2>
+                  <button type="button" className="grocery-close" onClick={() => setSheet(null)}>Close</button>
+                </header>
+                {modifiersFor(store.id, modifierProduct.id).map((group) => (
+                  <label key={group.id}>
+                    {group.name}
+                    <select value={modifierPick[group.id] ?? ''} onChange={(event) => setModifierPick((current) => ({ ...current, [group.id]: event.target.value }))}>
+                      <option value="">Choose</option>
+                      {group.options.map((option) => (
+                        <option key={option.id} value={option.id}>
+                          {option.name}{option.price ? ` +${money(option.price, symbol)}` : ''}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                ))}
+                {error ? <p className="g-error">{error}</p> : null}
+                <button type="submit" className="g-pay">Add to order</button>
+              </form>
+            ) : null}
+
             {sheet === 'cart' ? (
               <>
                 <header className="g-sheet-head">
@@ -641,11 +799,11 @@ export function GroceryPos({
                 {cart.length === 0 ? <p className="grocery-empty">The order is empty.</p> : null}
                 <ul className="g-lines">
                   {cart.map((line) => (
-                    <li key={line.product.id} className="g-line">
+                    <li key={lineKey(line)} className="g-line">
                       <div>
-                        <p className="g-line-name">{line.product.name}</p>
+                        <p className="g-line-name">{lineTitle(line)}</p>
                         <p className="g-line-meta">{money(lineSubtotal(linePrice(line), line.qty), symbol)}</p>
-                        {priceFor === line.product.id ? (
+                        {priceFor === lineKey(line) ? (
                           <form
                             className="desk-inline"
                             onSubmit={(event) => {
@@ -653,7 +811,7 @@ export function GroceryPos({
                               const next = Number(priceDraft)
                               setCart((current) =>
                                 current.map((row) =>
-                                  row.product.id === line.product.id ? { ...row, price: Number.isFinite(next) ? next : row.price } : row,
+                                  lineKey(row) === lineKey(line) ? { ...row, price: Number.isFinite(next) ? next : row.price } : row,
                                 ),
                               )
                               setPriceFor(null)
@@ -667,7 +825,7 @@ export function GroceryPos({
                             type="button"
                             className="grocery-link"
                             onClick={() => {
-                              setPriceFor(line.product.id)
+                              setPriceFor(lineKey(line))
                               setPriceDraft(String(linePrice(line)))
                             }}
                           >
@@ -676,11 +834,11 @@ export function GroceryPos({
                         )}
                       </div>
                       <div className="g-stepper">
-                        <button type="button" aria-label={`Decrease ${line.product.name}`} onClick={() => changeQty(line.product.id, -qtyStep(line.product.unit))}>
+                        <button type="button" aria-label={`Decrease ${line.product.name}`} onClick={() => changeQty(lineKey(line), -qtyStep(line.product.unit))}>
                           −
                         </button>
                         <span>{qtyLabel(line.qty)}</span>
-                        <button type="button" aria-label={`Increase ${line.product.name}`} onClick={() => changeQty(line.product.id, qtyStep(line.product.unit))}>
+                        <button type="button" aria-label={`Increase ${line.product.name}`} onClick={() => changeQty(lineKey(line), qtyStep(line.product.unit))}>
                           +
                         </button>
                       </div>
@@ -775,6 +933,30 @@ export function GroceryPos({
                     ))}
                   </select>
                 </label>
+                {method === 'upi' && till.upiId ? <p>Pay {category === 'icecream' ? 'transfer' : 'UPI'} to {till.upiId}</p> : null}
+                {flags.prescriptions ? (
+                  <label>
+                    Prescription no.
+                    <input value={rxNumber} onChange={(event) => setRxNumber(event.target.value)} />
+                  </label>
+                ) : null}
+                {flags.loyalty && till.loyaltyEnabled && customerId ? (
+                  <label>
+                    Points to redeem ({loyaltyBalance(store.id, customerId)} available)
+                    <input inputMode="numeric" value={redeemPoints} onChange={(event) => setRedeemPoints(event.target.value)} />
+                    <button
+                      type="button"
+                      className="g-pay ghost"
+                      onClick={() => {
+                        const points = Number(redeemPoints) || 0
+                        const off = redeemDiscount(points, loyaltyBalance(store.id, customerId), totals.subtotal, till)
+                        setDiscount(String(off))
+                      }}
+                    >
+                      Apply points
+                    </button>
+                  </label>
+                ) : null}
                 {method === 'cash' ? (
                   <label>
                     Cash received

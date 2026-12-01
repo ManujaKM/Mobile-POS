@@ -12,6 +12,8 @@ import {
 } from './data'
 import { CategoryPickLogos, GroceryPos } from './GroceryPos'
 import { InventoryPane } from './InventoryPane'
+import { KitchenPane, ModifierSheet, PrescriptionsPane, RecipeSheet, TablesPane } from './ShopPanes'
+import { loadTillSettings, loyaltyBalance, saveTillSettings, shopFlags, type TillSettings } from './shopExtras'
 import {
   adjustDeskStock,
   closeDeskShift,
@@ -67,7 +69,7 @@ import { readRememberedStore, writeRememberedStore } from './prefs'
 import { formatWhen, periodWindow, todayYmd } from './time'
 import './grocery.css'
 
-type Section = 'pos' | 'products' | 'inventory' | 'buying' | 'orders' | 'customers' | 'reports' | 'assistant' | 'contact' | 'settings'
+type Section = 'pos' | 'products' | 'inventory' | 'buying' | 'orders' | 'customers' | 'reports' | 'assistant' | 'contact' | 'settings' | 'kitchen' | 'tables' | 'prescriptions'
 
 const STORE_PICK = 'mentura-grocery-store'
 
@@ -166,6 +168,9 @@ export function GroceryHome({
           <NavButton current={section} id="pos" label="POS" icon="pos" onOpen={open} />
           <NavButton current={section} id="products" label={catalog} icon={catalogIcon(category)} onOpen={open} />
           <NavButton current={section} id="inventory" label="Inventory" icon="inventory" onOpen={open} />
+          {shopFlags(category).kitchen ? <NavButton current={section} id="kitchen" label="Kitchen" icon="kitchen" onOpen={open} /> : null}
+          {shopFlags(category).tables ? <NavButton current={section} id="tables" label="Tables" icon="tables" onOpen={open} /> : null}
+          {shopFlags(category).prescriptions ? <NavButton current={section} id="prescriptions" label="Prescriptions" icon="medicines" onOpen={open} /> : null}
           {category === 'restaurant' ? null : (
             <NavButton current={section} id="buying" label="Procurement" icon="buy" onOpen={open} />
           )}
@@ -221,18 +226,22 @@ export function GroceryHome({
             icon={catalogIcon(category)}
             onChanged={() => setRevision((value) => value + 1)}
             onOpenInventory={() => open('inventory')}
+            category={category}
           />
         ) : null}
         {section === 'inventory' && store ? (
           <InventoryPane client={client} store={store} onChanged={() => setRevision((value) => value + 1)} />
         ) : null}
+        {section === 'kitchen' && store && shopFlags(category).kitchen ? <KitchenPane storeId={store.id} /> : null}
+        {section === 'tables' && store && shopFlags(category).tables ? <TablesPane storeId={store.id} /> : null}
+        {section === 'prescriptions' && store && shopFlags(category).prescriptions ? <PrescriptionsPane storeId={store.id} /> : null}
         {section === 'buying' && store && category !== 'restaurant' ? (
           <BuyingPane client={client} store={store} onChanged={() => setRevision((value) => value + 1)} />
         ) : null}
         {section === 'orders' && store ? (
           <OrdersPane client={client} store={store} onChanged={() => setRevision((value) => value + 1)} />
         ) : null}
-        {section === 'customers' && store ? <CustomersPane client={client} store={store} /> : null}
+        {section === 'customers' && store ? <CustomersPane client={client} store={store} category={category} /> : null}
         {section === 'reports' && store ? <ReportsPane client={client} store={store} /> : null}
         {section === 'assistant' && store ? <AssistantPane client={client} store={store} /> : null}
         {section === 'contact' ? <ContactPane /> : null}
@@ -242,6 +251,7 @@ export function GroceryHome({
             store={store}
             logoFallback={logo}
             cashier={accountName || 'Cashier'}
+            category={category}
             onChanged={() => setRevision((value) => value + 1)}
           />
         ) : null}
@@ -272,6 +282,9 @@ export function GroceryHome({
       {moreOpen ? (
         <div className="ice-more" role="dialog" aria-label="More sections">
           <button type="button" onClick={() => open('inventory')}>Inventory</button>
+          {shopFlags(category).kitchen ? <button type="button" onClick={() => open('kitchen')}>Kitchen</button> : null}
+          {shopFlags(category).tables ? <button type="button" onClick={() => open('tables')}>Tables</button> : null}
+          {shopFlags(category).prescriptions ? <button type="button" onClick={() => open('prescriptions')}>Prescriptions</button> : null}
           <button type="button" onClick={() => open('customers')}>Customers</button>
           {category === 'restaurant' ? null : (
             <>
@@ -330,6 +343,20 @@ function NavGlyph({ name }: { name: string }) {
     return (
       <svg {...common}>
         <path fill="currentColor" d="M4 4h7v7H4V4zm9 0h7v7h-7V4zM4 13h7v7H4v-7zm9 2h7v5h-7v-5z" />
+      </svg>
+    )
+  }
+  if (name === 'kitchen') {
+    return (
+      <svg {...common}>
+        <path fill="currentColor" d="M6 3h2v8a3 3 0 1 1-2 0V3zm5 2h2v6h3v2h-5V5zm5 0h2v14h-2V5z" />
+      </svg>
+    )
+  }
+  if (name === 'tables') {
+    return (
+      <svg {...common}>
+        <path fill="currentColor" d="M4 10h16v2H4v-2zm2 3h2v6H6v-6zm10 0h2v6h-2v-6zM7 4h10v4H7V4z" />
       </svg>
     )
   }
@@ -704,6 +731,7 @@ function ProductsPane({
   icon,
   onChanged,
   onOpenInventory,
+  category,
 }: {
   client: SupabaseClient
   store: GroceryStore
@@ -711,6 +739,7 @@ function ProductsPane({
   icon: 'products' | 'fabrics' | 'medicines' | 'menu'
   onChanged: () => void
   onOpenInventory: () => void
+  category: ShopCategory
 }) {
   const [products, setProducts] = useState<DeskProduct[]>([])
   const [categories, setCategories] = useState<GroceryCategory[]>([])
@@ -719,6 +748,9 @@ function ProductsPane({
   const [error, setError] = useState('')
   const [editing, setEditing] = useState<DeskProduct | 'new' | null>(null)
   const [categoryName, setCategoryName] = useState('')
+  const [extrasFor, setExtrasFor] = useState<DeskProduct | null>(null)
+  const [recipeFor, setRecipeFor] = useState<DeskProduct | null>(null)
+  const flags = shopFlags(category)
   const symbol = store.currencySymbol
 
   async function reload() {
@@ -864,6 +896,8 @@ function ProductsPane({
             onChanged()
             await reload()
           }}
+          onExtras={editing !== 'new' && flags.modifiers ? () => setExtrasFor(editing) : undefined}
+          onRecipe={editing !== 'new' && flags.recipes ? () => setRecipeFor(editing) : undefined}
           onHide={
             editing === 'new'
               ? undefined
@@ -883,6 +917,17 @@ function ProductsPane({
                   await reload()
                 }
           }
+        />
+      ) : null}
+      {extrasFor ? <ModifierSheet storeId={store.id} product={extrasFor} onClose={() => setExtrasFor(null)} /> : null}
+      {recipeFor ? (
+        <RecipeSheet
+          client={client}
+          store={store}
+          product={recipeFor}
+          products={products}
+          onClose={() => setRecipeFor(null)}
+          onChanged={onChanged}
         />
       ) : null}
     </section>
@@ -999,6 +1044,8 @@ function ProductForm({
   onSave,
   onHide,
   onStock,
+  onExtras,
+  onRecipe,
 }: {
   store: GroceryStore
   categories: GroceryCategory[]
@@ -1017,6 +1064,8 @@ function ProductForm({
   }) => Promise<void>
   onHide?: () => Promise<void>
   onStock?: (qty: number) => Promise<void>
+  onExtras?: () => void
+  onRecipe?: () => void
 }) {
   const [name, setName] = useState(product?.name ?? '')
   const [barcode, setBarcode] = useState(product?.barcode ?? '')
@@ -1095,6 +1144,12 @@ function ProductForm({
           >
             Count stock
           </button>
+        ) : null}
+        {product && onExtras ? (
+          <button type="button" className="g-pay ghost" onClick={onExtras}>Extras</button>
+        ) : null}
+        {product && onRecipe ? (
+          <button type="button" className="g-pay ghost" onClick={onRecipe}>Recipe</button>
         ) : null}
         {product && onHide ? (
           <button type="button" className="grocery-link" onClick={() => void onHide()}>
@@ -1398,6 +1453,7 @@ function OrdersPane({
   const [error, setError] = useState('')
   const [query, setQuery] = useState('')
   const [kind, setKind] = useState<'today' | 'yesterday' | 'week' | 'month' | 'custom'>('today')
+  const [payFilter, setPayFilter] = useState('all')
   const today = todayYmd(store.timezone)
   const [customStart, setCustomStart] = useState(today)
   const [customEnd, setCustomEnd] = useState(today)
@@ -1423,6 +1479,7 @@ function OrdersPane({
             : periodWindow('today', store.timezone, '', '')
   const visible = orders.filter((order) => {
     const text = `${order.number} ${order.method} ${order.status}`.toLowerCase()
+    if (payFilter !== 'all' && order.method !== payFilter) return false
     if (needle && !text.includes(needle)) return false
     if (!range) return false
     const at = new Date(order.completedAt).getTime()
@@ -1466,6 +1523,14 @@ function OrdersPane({
           <input value={query} placeholder="Search orders..." onChange={(event) => setQuery(event.target.value)} />
         </label>
       </div>
+      <div className="date-row">
+        <span className="date-label">Payment</span>
+        {['all', 'cash', 'card', 'upi', 'credit'].map((method) => (
+          <button key={method} type="button" className={payFilter === method ? 'date-chip on' : 'date-chip'} onClick={() => setPayFilter(method)}>
+            {method === 'all' ? 'All payments' : method.toUpperCase()}
+          </button>
+        ))}
+      </div>
       <div className="products-body">
         {visible.length === 0 ? (
           <div className="products-empty">
@@ -1487,7 +1552,10 @@ function OrdersPane({
                   }}
                 >
                   <strong>{order.number}</strong>
-                  <span>{formatWhen(order.completedAt, store.timezone)} · {order.status} · {order.method || 'cash'} · {money(order.total, store.currencySymbol)}</span>
+                  <span>
+                    {formatWhen(order.completedAt, store.timezone)} · {order.status} · {order.method || 'cash'} · {money(order.total, store.currencySymbol)}
+                    {order.refunded > 0 ? ` · ${order.refunded >= order.total ? 'FULL REFUND' : 'PARTIAL REFUND'}` : ''}
+                  </span>
                 </button>
               </li>
             ))}
@@ -1541,7 +1609,7 @@ function shiftYmd(ymd: string, days: number): string {
   return `${date.getUTCFullYear()}-${nextMonth}-${nextDay}`
 }
 
-function CustomersPane({ client, store }: { client: SupabaseClient; store: GroceryStore }) {
+function CustomersPane({ client, store, category }: { client: SupabaseClient; store: GroceryStore; category: ShopCategory }) {
   const [customers, setCustomers] = useState<DeskCustomer[]>([])
   const [name, setName] = useState('')
   const [phone, setPhone] = useState('')
@@ -1609,6 +1677,7 @@ function CustomersPane({ client, store }: { client: SupabaseClient; store: Groce
                   <span>
                     {customer.phone || 'No phone'} · spent {money(customer.totalSpent, store.currencySymbol)} · credit{' '}
                     {money(customer.creditBalance, store.currencySymbol)}
+                    {shopFlags(category).loyalty ? ` · ${loyaltyBalance(store.id, customer.localId)} points` : ''}
                   </span>
                 </div>
                 {customer.creditBalance > 0 ? (
@@ -1906,12 +1975,14 @@ function SettingsPane({
   store,
   logoFallback,
   cashier,
+  category,
   onChanged,
 }: {
   client: SupabaseClient
   store: GroceryStore
   logoFallback: string
   cashier: string
+  category: ShopCategory
   onChanged: () => void
 }) {
   const [name, setName] = useState(store.name)
@@ -1934,6 +2005,8 @@ function SettingsPane({
   const [billOpen, setBillOpen] = useState(false)
   const [editing, setEditing] = useState<null | 'name' | 'tagline' | 'address' | 'phone' | 'currency' | 'tax'>(null)
   const [draft, setDraft] = useState('')
+  const [till, setTill] = useState<TillSettings>(() => loadTillSettings(store.id))
+  const flags = shopFlags(category)
 
   useEffect(() => {
     Promise.all([loadDeskPromotions(client, store.id), loadOpenShift(client, store.id)])
@@ -2175,6 +2248,140 @@ function SettingsPane({
           <div><strong>Tax %</strong><span>{tax || '0'}</span></div>
           <span className="pencil" aria-hidden="true">✎</span>
         </button>
+        <p className="settings-kicker">Till options</p>
+        <label className="bill-check">
+          <input
+            type="checkbox"
+            checked={till.allowNegativeStock}
+            onChange={(event) => {
+              const next = { ...till, allowNegativeStock: event.target.checked }
+              setTill(next)
+              saveTillSettings(store.id, next)
+              setSaved('Till options saved')
+            }}
+          />
+          Allow negative stock
+        </label>
+        <label className="bill-field">
+          Low stock threshold
+          <input
+            inputMode="decimal"
+            value={String(till.lowStockThreshold)}
+            onChange={(event) => {
+              const next = { ...till, lowStockThreshold: Number(event.target.value) || 0 }
+              setTill(next)
+              saveTillSettings(store.id, next)
+            }}
+          />
+        </label>
+        <label className="bill-field">
+          {category === 'icecream' ? 'Transfer ID' : 'Store UPI ID'}
+          <input
+            value={till.upiId}
+            onChange={(event) => {
+              const next = { ...till, upiId: event.target.value }
+              setTill(next)
+              saveTillSettings(store.id, next)
+            }}
+          />
+        </label>
+        <label className="bill-field">
+          Cash variance threshold
+          <input
+            inputMode="decimal"
+            value={String(till.cashVariance)}
+            onChange={(event) => {
+              const next = { ...till, cashVariance: Number(event.target.value) || 0 }
+              setTill(next)
+              saveTillSettings(store.id, next)
+            }}
+          />
+        </label>
+        {flags.tables ? (
+          <>
+            <label className="bill-field">
+              Service charge %
+              <input
+                inputMode="decimal"
+                value={String(till.servicePercent)}
+                onChange={(event) => {
+                  const next = { ...till, servicePercent: Number(event.target.value) || 0 }
+                  setTill(next)
+                  saveTillSettings(store.id, next)
+                }}
+              />
+            </label>
+            <label className="bill-field">
+              Cover charge
+              <input
+                inputMode="decimal"
+                value={String(till.coverCharge)}
+                onChange={(event) => {
+                  const next = { ...till, coverCharge: Number(event.target.value) || 0 }
+                  setTill(next)
+                  saveTillSettings(store.id, next)
+                }}
+              />
+            </label>
+          </>
+        ) : null}
+        {flags.loyalty ? (
+          <>
+            <label className="bill-check">
+              <input
+                type="checkbox"
+                checked={till.loyaltyEnabled}
+                onChange={(event) => {
+                  const next = { ...till, loyaltyEnabled: event.target.checked }
+                  setTill(next)
+                  saveTillSettings(store.id, next)
+                }}
+              />
+              Enable dress points
+            </label>
+            <label className="bill-field">
+              Spend per 1 point
+              <input
+                inputMode="decimal"
+                value={String(till.spendPerPoint)}
+                onChange={(event) => {
+                  const next = { ...till, spendPerPoint: Number(event.target.value) || 0 }
+                  setTill(next)
+                  saveTillSettings(store.id, next)
+                }}
+              />
+            </label>
+            <label className="bill-field">
+              Point value
+              <input
+                inputMode="decimal"
+                value={String(till.pointValue)}
+                onChange={(event) => {
+                  const next = { ...till, pointValue: Number(event.target.value) || 0 }
+                  setTill(next)
+                  saveTillSettings(store.id, next)
+                }}
+              />
+            </label>
+          </>
+        ) : null}
+        <button
+          type="button"
+          className="settings-outline"
+          onClick={() => {
+            const raw = localStorage.getItem('mentura-local-pos') ?? '{}'
+            const blob = new Blob([raw], { type: 'application/json' })
+            const url = URL.createObjectURL(blob)
+            const link = document.createElement('a')
+            link.href = url
+            link.download = 'mentura-backup.json'
+            link.click()
+            URL.revokeObjectURL(url)
+            setSaved('Backup downloaded')
+          }}
+        >
+          Export database backup
+        </button>
         <p className="settings-kicker">Customer bill</p>
         <button type="button" className="settings-row" onClick={() => setBillOpen(true)}>
           <div>
@@ -2191,9 +2398,10 @@ function SettingsPane({
           onSubmit={(event) => {
             event.preventDefault()
             closeDeskShift(client, store.id, shift, Number(counted) || 0)
-              .then(() => {
+              .then((variance) => {
                 setShift(null)
-                setSaved('Shift closed')
+                const over = till.cashVariance > 0 && Math.abs(variance) > till.cashVariance
+                setSaved(over ? `Shift closed. Variance ${money(variance, store.currencySymbol)} is above ${money(till.cashVariance, store.currencySymbol)}` : `Shift closed. Variance ${money(variance, store.currencySymbol)}`)
               })
               .catch((err: unknown) => setError(err instanceof Error ? err.message : 'Could not close the shift'))
           }}
