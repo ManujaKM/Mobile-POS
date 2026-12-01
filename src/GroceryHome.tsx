@@ -25,6 +25,7 @@ import {
   loadDeskProducts,
   loadDeskPromotions,
   loadDeskPurchases,
+  loadReturnedGrnIds,
   loadDeskSuppliers,
   loadOpenShift,
   openDeskShift,
@@ -1185,18 +1186,23 @@ function BuyingPane({
   const [query, setQuery] = useState('')
   const [addingSupplier, setAddingSupplier] = useState(false)
   const [addingOrder, setAddingOrder] = useState(false)
+  const [receiving, setReceiving] = useState<DeskPurchase | 'new' | null>(null)
+  const [returning, setReturning] = useState<DeskGrn | null>(null)
+  const [returnedIds, setReturnedIds] = useState<string[]>([])
 
   async function reload() {
-    const [nextSuppliers, nextOrders, nextGrns, nextProducts] = await Promise.all([
+    const [nextSuppliers, nextOrders, nextGrns, nextProducts, nextReturned] = await Promise.all([
       loadDeskSuppliers(client, store.id),
       loadDeskPurchases(client, store.id),
       loadDeskGrns(client, store.id),
       loadDeskProducts(client, store.id),
+      loadReturnedGrnIds(client, store.id),
     ])
     setSuppliers(nextSuppliers)
     setOrders(nextOrders)
     setGrns(nextGrns)
     setProducts(nextProducts.filter((product) => product.active))
+    setReturnedIds(nextReturned)
     setSupplierId((current) => current || nextSuppliers[0]?.localId || '')
     setProductId((current) => current || nextProducts[0]?.localId || '')
   }
@@ -1214,7 +1220,11 @@ function BuyingPane({
     const label = `${order.number} ${names.get(order.supplierLocalId) ?? ''} ${order.status}`.toLowerCase()
     return label.includes(needle)
   })
-  const visibleGrns = grns.filter((grn) => grn.number.toLowerCase().includes(needle))
+  const visibleGrns = grns.filter((grn) => {
+    const po = orders.find((order) => order.id === grn.poId)
+    const label = `${grn.number} ${names.get(grn.supplierLocalId) ?? ''} ${po?.number ?? ''} ${grn.notes}`.toLowerCase()
+    return label.includes(needle)
+  })
 
   return (
     <section className="products-screen">
@@ -1286,19 +1296,7 @@ function BuyingPane({
                       <span>{names.get(order.supplierLocalId) ?? 'Supplier'} · {order.status} · {money(order.total, store.currencySymbol)}</span>
                     </div>
                     {order.status !== 'received' ? (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          receiveDeskGrn(client, store.id, order)
-                            .then(() => {
-                              onChanged()
-                              return reload()
-                            })
-                            .catch((err: unknown) => setError(err instanceof Error ? err.message : 'Could not receive the goods'))
-                        }}
-                      >
-                        Receive
-                      </button>
+                      <button type="button" onClick={() => setReceiving(order)}>Receive</button>
                     ) : null}
                   </li>
                 ))}
@@ -1314,41 +1312,76 @@ function BuyingPane({
               <span className="sr">Search goods receipts</span>
               <input value={query} placeholder="Search GRN..." onChange={(event) => setQuery(event.target.value)} />
             </label>
+            <button type="button" className="products-add" onClick={() => setReceiving('new')}>Receive stock</button>
           </div>
           <div className="products-body">
             {visibleGrns.length === 0 ? (
               <div className="products-empty">
                 <strong>{needle ? 'No receipts found' : 'No goods receipts yet'}</strong>
+                <p>Receive stock from a supplier. The quantities are added to the shelf.</p>
               </div>
             ) : (
               <ul className="studio-list">
-                {visibleGrns.map((grn) => (
-                  <li key={grn.id}>
-                    <div>
-                      <strong>{grn.number}</strong>
-                      <span>{money(grn.total, store.currencySymbol)} · {grn.items.length} lines</span>
-                    </div>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        const reason = window.prompt('Reason for the return', 'Returned to supplier')
-                        if (reason == null) return
-                        returnDeskGrn(client, store.id, grn, reason)
-                          .then(() => {
-                            onChanged()
-                            return reload()
-                          })
-                          .catch((err: unknown) => setError(err instanceof Error ? err.message : 'Could not return the goods'))
-                      }}
-                    >
-                      Return
-                    </button>
-                  </li>
-                ))}
+                {visibleGrns.map((grn) => {
+                  const po = orders.find((order) => order.id === grn.poId)
+                  const when = grn.receivedAt && !Number.isNaN(new Date(grn.receivedAt).getTime()) ? formatWhen(grn.receivedAt, store.timezone) : ''
+                  return (
+                    <li key={grn.id}>
+                      <div>
+                        <strong>{grn.number || 'GRN'}</strong>
+                        <span>
+                          {names.get(grn.supplierLocalId) ?? 'Supplier'}
+                          {when ? ` · ${when}` : ''}
+                          {po ? ` · ${po.number}` : ''}
+                          {' · '}
+                          {money(grn.total, store.currencySymbol)}
+                        </span>
+                        <span>{grn.items.map((item) => `${item.qty} ${item.name || 'item'}`).join(', ') || 'No lines'}</span>
+                      </div>
+                      {returnedIds.includes(grn.id) ? (
+                        <span>Returned</span>
+                      ) : (
+                        <button type="button" onClick={() => setReturning(grn)}>Return</button>
+                      )}
+                    </li>
+                  )
+                })}
               </ul>
             )}
           </div>
         </>
+      ) : null}
+      {receiving ? (
+        <GrnSheet
+          store={store}
+          suppliers={suppliers}
+          products={products}
+          order={receiving === 'new' ? null : receiving}
+          onClose={() => setReceiving(null)}
+          onSave={async (input) => {
+            await receiveDeskGrn(client, store.id, input)
+            setReceiving(null)
+            setTab('grn')
+            setError('')
+            onChanged()
+            await reload()
+          }}
+        />
+      ) : null}
+      {returning ? (
+        <div className="g-sheet-wrap" role="presentation" onClick={() => setReturning(null)}>
+          <ReturnSheet
+            grn={returning}
+            symbol={store.currencySymbol}
+            onClose={() => setReturning(null)}
+            onSave={async (reason) => {
+              await returnDeskGrn(client, store.id, returning, reason)
+              setReturning(null)
+              onChanged()
+              await reload()
+            }}
+          />
+        </div>
       ) : null}
       {addingSupplier ? (
         <div className="g-sheet-wrap" role="presentation" onClick={() => setAddingSupplier(false)}>
@@ -1435,6 +1468,148 @@ function BuyingPane({
         </div>
       ) : null}
     </section>
+  )
+}
+
+function GrnSheet({
+  store,
+  suppliers,
+  products,
+  order,
+  onClose,
+  onSave,
+}: {
+  store: GroceryStore
+  suppliers: DeskSupplier[]
+  products: DeskProduct[]
+  order: DeskPurchase | null
+  onClose: () => void
+  onSave: (input: { supplierLocalId: string; poId?: string; items: BuyItem[]; notes: string }) => Promise<void>
+}) {
+  const [supplierId, setSupplierId] = useState(order?.supplierLocalId || suppliers[0]?.localId || '')
+  const [lines, setLines] = useState<BuyItem[]>(
+    order?.items.map((item) => ({ ...item, batch: item.batch ?? '', expiry: item.expiry ?? '' })) ?? [],
+  )
+  const [productId, setProductId] = useState(products[0]?.localId ?? '')
+  const [notes, setNotes] = useState(order ? order.number : '')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const symbol = store.currencySymbol
+  const total = lines.reduce((sum, line) => sum + line.qty * line.cost, 0)
+
+  function addProduct() {
+    const product = products.find((row) => row.localId === productId)
+    if (!product) return
+    setLines((current) => [
+      ...current,
+      { productLocalId: product.localId, name: product.name, qty: 1, cost: product.costPrice, batch: '', expiry: '' },
+    ])
+  }
+
+  return (
+    <div className="g-sheet-wrap" role="presentation" onClick={onClose}>
+      <form
+        className="g-sheet"
+        onClick={(event) => event.stopPropagation()}
+        onSubmit={(event) => {
+          event.preventDefault()
+          setBusy(true)
+          setError('')
+          onSave({ supplierLocalId: supplierId, poId: order?.id, items: lines, notes })
+            .catch((err: unknown) => {
+              setError(err instanceof Error ? err.message : 'Could not receive the goods')
+              setBusy(false)
+            })
+        }}
+      >
+        <header className="g-sheet-head">
+          <h2>{order ? `Receive ${order.number}` : 'Receive stock'}</h2>
+          <button type="button" className="grocery-close" onClick={onClose}>Close</button>
+        </header>
+        <label className="desk-field">
+          Supplier
+          <select value={supplierId} disabled={Boolean(order)} onChange={(event) => setSupplierId(event.target.value)}>
+            {suppliers.length === 0 ? <option value="">No suppliers yet</option> : null}
+            {suppliers.map((supplier) => (
+              <option key={supplier.localId} value={supplier.localId}>{supplier.name}</option>
+            ))}
+          </select>
+        </label>
+        {order ? null : (
+          <div className="desk-inline">
+            <select value={productId} onChange={(event) => setProductId(event.target.value)}>
+              {products.map((product) => (
+                <option key={product.localId} value={product.localId}>{product.name}</option>
+              ))}
+            </select>
+            <button type="button" className="g-pay slim" onClick={addProduct}>Add product</button>
+          </div>
+        )}
+        {lines.length === 0 ? <p>Add the products that arrived.</p> : null}
+        <ul className="stock-list">
+          {lines.map((line, index) => (
+            <li key={`${line.productLocalId}-${index}`}>
+              <div>
+                <strong>{line.name || 'Product'}</strong>
+                <span>Line {money(line.qty * line.cost, symbol)}</span>
+              </div>
+              <div className="grn-line">
+                <input aria-label={`Received ${line.name}`} inputMode="decimal" value={String(line.qty)} onChange={(event) => setLines((current) => current.map((row, rowIndex) => rowIndex === index ? { ...row, qty: Number(event.target.value) || 0 } : row))} />
+                <input aria-label={`Cost ${line.name}`} inputMode="decimal" value={String(line.cost)} onChange={(event) => setLines((current) => current.map((row, rowIndex) => rowIndex === index ? { ...row, cost: Number(event.target.value) || 0 } : row))} />
+                <input aria-label={`Batch ${line.name}`} placeholder="Batch" value={line.batch ?? ''} onChange={(event) => setLines((current) => current.map((row, rowIndex) => rowIndex === index ? { ...row, batch: event.target.value } : row))} />
+                <input aria-label={`Expiry ${line.name}`} type="date" value={(line.expiry ?? '').slice(0, 10)} onChange={(event) => setLines((current) => current.map((row, rowIndex) => rowIndex === index ? { ...row, expiry: event.target.value } : row))} />
+                {order ? null : (
+                  <button type="button" onClick={() => setLines((current) => current.filter((_, rowIndex) => rowIndex !== index))}>Remove</button>
+                )}
+              </div>
+            </li>
+          ))}
+        </ul>
+        <label className="desk-field">Notes<input value={notes} onChange={(event) => setNotes(event.target.value)} /></label>
+        <p className="g-due">Total cost <strong>{money(total, symbol)}</strong></p>
+        {error ? <p className="g-error">{error}</p> : null}
+        <button type="submit" className="g-pay" disabled={busy}>{busy ? 'Saving…' : 'Confirm GRN'}</button>
+      </form>
+    </div>
+  )
+}
+
+function ReturnSheet({
+  grn,
+  symbol,
+  onClose,
+  onSave,
+}: {
+  grn: DeskGrn
+  symbol: string
+  onClose: () => void
+  onSave: (reason: string) => Promise<void>
+}) {
+  const [reason, setReason] = useState('Returned to supplier')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  return (
+    <form
+      className="g-sheet"
+      onClick={(event) => event.stopPropagation()}
+      onSubmit={(event) => {
+        event.preventDefault()
+        setBusy(true)
+        onSave(reason).catch((err: unknown) => {
+          setError(err instanceof Error ? err.message : 'Could not return the goods')
+          setBusy(false)
+        })
+      }}
+    >
+      <header className="g-sheet-head">
+        <h2>Return {grn.number}</h2>
+        <button type="button" className="grocery-close" onClick={onClose}>Close</button>
+      </header>
+      <p>{grn.items.map((item) => `${item.qty} ${item.name}`).join(', ')} · {money(grn.total, symbol)}</p>
+      <label className="desk-field">Reason<input value={reason} required onChange={(event) => setReason(event.target.value)} /></label>
+      {error ? <p className="g-error">{error}</p> : null}
+      <button type="submit" className="g-pay" disabled={busy}>{busy ? 'Saving…' : 'Confirm return'}</button>
+    </form>
   )
 }
 

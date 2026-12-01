@@ -1349,6 +1349,25 @@
   gap: 6px;
 }
 
+.grn-line {
+  flex: 1 1 100%;
+  display: grid;
+  grid-template-columns: 72px 88px minmax(0, 1fr) auto;
+  gap: 6px;
+}
+
+.grn-line input {
+  width: 100%;
+  min-height: 40px;
+  border: 1.5px solid var(--brand);
+  border-radius: 10px;
+  padding: 0 8px;
+}
+
+.grn-line input[type='date'] {
+  grid-column: 1 / -1;
+}
+
 .stock-list input {
   width: 88px;
   min-height: 40px;

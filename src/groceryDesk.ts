@@ -41,6 +41,8 @@ export type BuyItem = {
   name: string
   qty: number
   cost: number
+  batch?: string
+  expiry?: string
 }
 
 export type DeskPurchase = {
@@ -60,6 +62,7 @@ export type DeskGrn = {
   poId: string
   items: BuyItem[]
   total: number
+  notes: string
   receivedAt: string
 }
 
@@ -110,10 +113,12 @@ function itemsOf(value: unknown): BuyItem[] {
   return value.map((row) => {
     const item = row as Record<string, unknown>
     return {
-      productLocalId: String(item.productLocalId ?? ''),
-      name: String(item.name ?? ''),
-      qty: asNumber(item.qty),
-      cost: asNumber(item.cost),
+      productLocalId: String(item.productLocalId ?? item.product_local_id ?? item.productId ?? ''),
+      name: String(item.name ?? item.productName ?? item.product_name ?? ''),
+      qty: asNumber(item.qty ?? item.receivedQty ?? item.received_qty),
+      cost: asNumber(item.cost ?? item.costPrice ?? item.cost_price),
+      batch: String(item.batch ?? item.batchNumber ?? item.batch_number ?? ''),
+      expiry: item.expiry == null && item.expiryDate == null ? '' : String(item.expiry ?? item.expiryDate ?? ''),
     }
   })
 }
@@ -378,64 +383,104 @@ export async function saveDeskPurchase(
 export async function loadDeskGrns(client: SupabaseClient, storeId: string): Promise<DeskGrn[]> {
   const { data, error } = await client
     .from('grn_records')
-    .select('id, grn_number, supplier_local_id, po_id, items, total_cost, received_at')
+    .select('id, grn_number, supplier_local_id, po_id, items, total_cost, notes, received_at, created_at')
     .eq('store_id', storeId)
-    .order('received_at', { ascending: false })
+    .order('created_at', { ascending: false })
   if (error) throw new Error(error.message)
   return (data ?? []).map((row) => ({
     id: String(row.id),
-    number: String(row.grn_number),
-    supplierLocalId: String(row.supplier_local_id),
+    number: String(row.grn_number ?? ''),
+    supplierLocalId: String(row.supplier_local_id ?? ''),
     poId: String(row.po_id ?? ''),
     items: itemsOf(row.items),
     total: asNumber(row.total_cost),
-    receivedAt: String(row.received_at),
+    notes: String(row.notes ?? ''),
+    receivedAt: String(row.received_at || row.created_at || ''),
   }))
 }
 
-export async function receiveDeskGrn(client: SupabaseClient, storeId: string, order: DeskPurchase): Promise<void> {
-  if (order.items.length === 0) throw new Error('This purchase order has no lines')
-  const { error } = await client.from('grn_records').insert({
-    id: crypto.randomUUID(),
-    store_id: storeId,
-    grn_number: `GRN-${Date.now()}`,
-    supplier_local_id: order.supplierLocalId,
-    po_id: order.id,
-    items: order.items,
-    total_cost: order.total,
-    notes: order.number,
-  })
+export async function loadReturnedGrnIds(client: SupabaseClient, storeId: string): Promise<string[]> {
+  const { data, error } = await client.from('purchase_returns').select('grn_id').eq('store_id', storeId)
   if (error) throw new Error(error.message)
-  for (const item of order.items) {
+  return (data ?? []).map((row) => String(row.grn_id ?? '')).filter(Boolean)
+}
+
+export async function receiveDeskGrn(
+  client: SupabaseClient,
+  storeId: string,
+  input: { supplierLocalId: string; poId?: string; items: BuyItem[]; notes: string },
+): Promise<string> {
+  const items = input.items
+    .map((item) => ({ ...item, qty: round3(item.qty), cost: round2(item.cost) }))
+    .filter((item) => item.qty > 0 && item.productLocalId)
+  if (!input.supplierLocalId) throw new Error('Choose a supplier')
+  if (items.length === 0) throw new Error('Add at least one product with a quantity')
+  const stock: { item: BuyItem; id: string; qty: number }[] = []
+  for (const item of items) {
     const { data, error: findError } = await client
       .from('products')
-      .select('id, stock_qty')
+      .select('id, stock_qty, name')
       .eq('store_id', storeId)
       .eq('local_id', item.productLocalId)
       .maybeSingle()
     if (findError) throw new Error(findError.message)
-    if (!data) continue
-    const next = round3(asNumber(data.stock_qty) + item.qty)
-    const { error: stockError } = await client
-      .from('products')
-      .update({ stock_qty: next, cost_price: round2(item.cost), updated_at: new Date().toISOString() })
-      .eq('id', data.id)
+    if (!data) throw new Error(`${item.name || 'A product'} is not in this shop`)
+    stock.push({ item, id: String(data.id), qty: asNumber(data.stock_qty) })
+  }
+  const total = round2(items.reduce((sum, item) => sum + item.qty * item.cost, 0))
+  const number = `GRN-${Date.now()}`
+  const receivedAt = new Date().toISOString()
+  const { error } = await client.from('grn_records').insert({
+    id: crypto.randomUUID(),
+    store_id: storeId,
+    grn_number: number,
+    supplier_local_id: input.supplierLocalId,
+    po_id: input.poId || null,
+    items,
+    total_cost: total,
+    notes: input.notes.trim() || null,
+    received_at: receivedAt,
+  })
+  if (error) throw new Error(error.message)
+  for (const row of stock) {
+    const next = round3(row.qty + row.item.qty)
+    const patch: { stock_qty: number; updated_at: string; cost_price?: number } = { stock_qty: next, updated_at: receivedAt }
+    if (row.item.cost > 0) patch.cost_price = row.item.cost
+    const { error: stockError } = await client.from('products').update(patch).eq('id', row.id)
     if (stockError) throw new Error(stockError.message)
     await client.from('stock_movements').insert({
       id: crypto.randomUUID(),
       store_id: storeId,
       local_id: crypto.randomUUID(),
-      product_local_id: item.productLocalId,
+      product_local_id: row.item.productLocalId,
       type: 'grn',
-      quantity: item.qty,
-      note: order.number,
+      quantity: row.item.qty,
+      note: number,
     })
+    if (row.item.batch || row.item.expiry) {
+      await client.from('product_batches').insert({
+        id: crypto.randomUUID(),
+        store_id: storeId,
+        product_local_id: row.item.productLocalId,
+        batch_number: row.item.batch || number,
+        qty: row.item.qty,
+        cost_price: row.item.cost,
+        expiry_date: row.item.expiry || null,
+        status: 'active',
+        received_at: receivedAt,
+      })
+    }
   }
-  const { error: statusError } = await client.from('purchase_orders').update({ status: 'received' }).eq('id', order.id)
-  if (statusError) throw new Error(statusError.message)
+  if (input.poId) {
+    const { error: statusError } = await client.from('purchase_orders').update({ status: 'received' }).eq('id', input.poId)
+    if (statusError) throw new Error(statusError.message)
+  }
+  return number
 }
 
 export async function returnDeskGrn(client: SupabaseClient, storeId: string, grn: DeskGrn, reason: string): Promise<void> {
+  const returned = await loadReturnedGrnIds(client, storeId)
+  if (returned.includes(grn.id)) throw new Error('This receipt was already returned')
   const { error } = await client.from('purchase_returns').insert({
     id: crypto.randomUUID(),
     store_id: storeId,
