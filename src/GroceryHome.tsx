@@ -2542,19 +2542,6 @@ function SettingsPane({
           <span className="pencil" aria-hidden="true">✎</span>
         </button>
         <p className="settings-kicker">Till options</p>
-        <label className="bill-check">
-          <input
-            type="checkbox"
-            checked={till.allowNegativeStock}
-            onChange={(event) => {
-              const next = { ...till, allowNegativeStock: event.target.checked }
-              setTill(next)
-              saveTillSettings(store.id, next)
-              setSaved('Till options saved')
-            }}
-          />
-          Allow negative stock
-        </label>
         <label className="bill-field">
           Low stock threshold
           <input

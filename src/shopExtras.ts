@@ -48,7 +48,7 @@ export function loadTillSettings(storeId: string): TillSettings {
   try {
     const raw = localStorage.getItem(tillKey(storeId))
     if (!raw) return { ...TILL_DEFAULTS }
-    return { ...TILL_DEFAULTS, ...(JSON.parse(raw) as Partial<TillSettings>) }
+    return { ...TILL_DEFAULTS, ...(JSON.parse(raw) as Partial<TillSettings>), allowNegativeStock: false }
   } catch {
     return { ...TILL_DEFAULTS }
   }
