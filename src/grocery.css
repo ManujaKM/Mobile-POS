@@ -1723,6 +1723,65 @@
   overflow: hidden;
 }
 
+.printer-choices.cols-3 {
+  grid-template-columns: 1fr 1fr 1fr;
+}
+
+.cut-range {
+  width: 100%;
+  min-height: 28px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  accent-color: var(--brand);
+}
+
+.brand-preview {
+  margin: 8px 0 14px;
+  padding: 12px;
+  border-radius: 12px;
+  background: #f6f7f8;
+  color: #616161;
+  text-align: center;
+  font-size: 0.82rem;
+}
+
+.grocery-home[data-theme='dark'],
+.grocery[data-theme='dark'] {
+  --page: #121417;
+  --ink: #f3f4f6;
+  --muted: #b0b6c0;
+  --header-line: #2a2e36;
+  --line: #343a44;
+  background: var(--page);
+  color: var(--ink);
+}
+
+.grocery-home[data-theme='dark'] .products-screen,
+.grocery-home[data-theme='dark'] .ice-top,
+.grocery-home[data-theme='dark'] .g-sheet,
+.grocery-home[data-theme='dark'] .studio-list li,
+.grocery-home[data-theme='dark'] .stock-list li,
+.grocery-home[data-theme='dark'] .desk-list li,
+.grocery[data-theme='dark'] .products-screen {
+  background: #1b1f27;
+  color: var(--ink);
+}
+
+.grocery-home[data-theme='dark'] .settings-row,
+.grocery-home[data-theme='dark'] .bill-field input,
+.grocery-home[data-theme='dark'] .printer-choices button,
+.grocery-home[data-theme='dark'] .brand-preview {
+  background: transparent;
+  color: var(--ink);
+}
+
+.grocery-home[data-theme='dark'] .bill-field input,
+.grocery-home[data-theme='dark'] .printer-choices button,
+.grocery-home[data-theme='dark'] .brand-preview {
+  background: #121417;
+}
+
 .printer-choices button {
   min-height: 42px;
   border: 0;
@@ -2717,6 +2776,7 @@
     margin: 0 auto;
     width: 80mm;
     max-width: 80mm;
+    padding-bottom: calc(var(--cut-feed, 0) * 1.15em);
   }
 
   html[data-paper='58'] .g-done .customer-bill {

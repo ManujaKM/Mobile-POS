@@ -37,6 +37,7 @@ export type BillLayout = {
   footer: string
   showQr: boolean
   qrLink: string
+  hideBrand: boolean
 }
 
 export type BillLine = {
@@ -78,6 +79,7 @@ export function defaultBillLayout(): BillLayout {
     footer: 'Thank you for shopping with us!',
     showQr: false,
     qrLink: '',
+    hideBrand: false,
   }
 }
 
@@ -107,6 +109,7 @@ export function loadBill(storeId: string): BillLayout {
           : fallback.footer,
       showQr: Boolean(parsed.showQr),
       qrLink: typeof parsed.qrLink === 'string' ? parsed.qrLink : '',
+      hideBrand: Boolean(parsed.hideBrand),
     }
   } catch {
     return fallback
@@ -275,7 +278,7 @@ export function CustomerBill({ layout, copy }: { layout: BillLayout; copy: BillC
       {layout.sections.map((id) => (
         <BillBlock key={id} id={id} layout={layout} copy={copy} />
       ))}
-      <p className="bill-brand">System By: Mentura Global (Pvt) Ltd 071 145 0490</p>
+      {layout.hideBrand ? null : <p className="bill-brand">System By: Mentura Global (Pvt) Ltd 071 145 0490</p>}
     </article>
   )
 }

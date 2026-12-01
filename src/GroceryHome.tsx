@@ -13,7 +13,7 @@ import {
 import { CategoryPickLogos, GroceryPos } from './GroceryPos'
 import { InventoryPane } from './InventoryPane'
 import { KitchenPane, ModifierSheet, PrescriptionsPane, RecipeSheet, TablesPane } from './ShopPanes'
-import { loadPrinterSettings, loadTillSettings, loyaltyBalance, savePrinterSettings, saveTillSettings, shopFlags, type PrinterSettings, type TillSettings } from './shopExtras'
+import { APP_VERSION, formatBytes, loadPrinterSettings, loadShopSettings, loadStaff, loadTillSettings, localDatabaseBytes, loyaltyBalance, savePrinterSettings, saveShopSettings, saveStaff, saveTillSettings, shopFlags, writeLocalCloudBackup, type PrinterSettings, type ShopSettings, type StaffMember, type TillSettings } from './shopExtras'
 import {
   adjustDeskStock,
   closeDeskShift,
@@ -150,6 +150,11 @@ export function GroceryHome({
     }
   }, [client, category, revision])
 
+  useEffect(() => {
+    if (!store) return
+    document.querySelector('.grocery-home')?.setAttribute('data-theme', loadShopSettings(store.id).darkMode ? 'dark' : 'light')
+  }, [store])
+
   function open(next: Section) {
     setMoreOpen(false)
     setSection(next)
@@ -254,6 +259,7 @@ export function GroceryHome({
             cashier={accountName || 'Cashier'}
             category={category}
             onChanged={() => setRevision((value) => value + 1)}
+            onSignOut={onSignOut}
           />
         ) : null}
       </div>
@@ -2270,6 +2276,7 @@ function SettingsPane({
   cashier,
   category,
   onChanged,
+  onSignOut,
 }: {
   client: SupabaseClient
   store: GroceryStore
@@ -2277,6 +2284,7 @@ function SettingsPane({
   cashier: string
   category: ShopCategory
   onChanged: () => void
+  onSignOut: () => void
 }) {
   const [name, setName] = useState(store.name)
   const [address, setAddress] = useState(store.address)
@@ -2296,10 +2304,14 @@ function SettingsPane({
   const [bill, setBill] = useState<BillLayout>(() => loadBill(store.id))
   const [logoUrl, setLogoUrl] = useState(() => loadStoreLogo(store.id))
   const [billOpen, setBillOpen] = useState(false)
-  const [editing, setEditing] = useState<null | 'name' | 'tagline' | 'address' | 'phone' | 'currency' | 'tax'>(null)
+  const [editing, setEditing] = useState<null | 'name' | 'tagline' | 'address' | 'phone' | 'currency' | 'tax' | 'footer' | 'upi' | 'low' | 'variance' | 'pin' | 'printerName' | 'aiKey' | 'staff'>(null)
   const [draft, setDraft] = useState('')
+  const [staffRole, setStaffRole] = useState<'Admin' | 'Staff'>('Staff')
   const [till, setTill] = useState<TillSettings>(() => loadTillSettings(store.id))
   const [printer, setPrinter] = useState<PrinterSettings>(() => loadPrinterSettings(store.id))
+  const [shop, setShop] = useState<ShopSettings>(() => loadShopSettings(store.id))
+  const [staff, setStaff] = useState<StaffMember[]>(() => loadStaff(store.id))
+  const [dbSize, setDbSize] = useState(() => formatBytes(localDatabaseBytes()))
   const [testingPrint, setTestingPrint] = useState(false)
   const flags = shopFlags(category)
 
@@ -2319,6 +2331,12 @@ function SettingsPane({
     setSaved('Printer settings saved')
   }
 
+  function updateShop(next: ShopSettings) {
+    setShop(next)
+    saveShopSettings(store.id, next)
+    setSaved('Settings saved')
+  }
+
   useEffect(() => {
     Promise.all([loadDeskPromotions(client, store.id), loadOpenShift(client, store.id)])
       .then(([nextPromos, nextShift]) => {
@@ -2329,7 +2347,6 @@ function SettingsPane({
   }, [client, store.id])
 
   const code = menturaCode(store.id)
-  const fields = { name, tagline, address, phone, currency, tax }
   const previewStore = { ...store, name, address, phone, currencySymbol: currency, taxRate: (Number(tax) || 0) / 100 }
 
   function updateBill(next: BillLayout) {
@@ -2339,13 +2356,83 @@ function SettingsPane({
   }
 
   function openField(field: NonNullable<typeof editing>) {
-    setDraft(fields[field])
+    const values: Record<string, string> = {
+      name,
+      tagline,
+      address,
+      phone,
+      currency,
+      tax,
+      footer: bill.footer,
+      upi: till.upiId,
+      low: String(till.lowStockThreshold),
+      variance: String(till.cashVariance),
+      pin: shop.supervisorPin,
+      printerName: printer.printerName,
+      aiKey: shop.aiKey,
+      staff: '',
+    }
+    setDraft(values[field] ?? '')
+    if (field === 'staff') setStaffRole('Staff')
     setEditing(field)
+    setError('')
     setSaved('')
   }
 
   function saveField() {
     if (!editing) return
+    if (editing === 'footer') {
+      updateBill({ ...bill, footer: draft.trim() })
+      setEditing(null)
+      return
+    }
+    if (editing === 'upi') {
+      const next = { ...till, upiId: draft.trim() }
+      setTill(next)
+      saveTillSettings(store.id, next)
+      setEditing(null)
+      setSaved(category === 'icecream' ? 'Transfer ID saved' : 'UPI ID saved')
+      return
+    }
+    if (editing === 'low' || editing === 'variance') {
+      const next = editing === 'low'
+        ? { ...till, lowStockThreshold: Number(draft) || 0 }
+        : { ...till, cashVariance: Number(draft) || 0 }
+      setTill(next)
+      saveTillSettings(store.id, next)
+      setEditing(null)
+      setSaved(editing === 'low' ? 'Low stock threshold saved' : 'Cash variance saved')
+      return
+    }
+    if (editing === 'pin') {
+      if (draft && !/^\d{4}$/.test(draft)) {
+        setError('Supervisor PIN must be 4 digits')
+        return
+      }
+      updateShop({ ...shop, supervisorPin: draft })
+      setEditing(null)
+      return
+    }
+    if (editing === 'printerName') {
+      updatePrinter({ ...printer, printerName: draft.trim(), connection: 'usb' })
+      setEditing(null)
+      return
+    }
+    if (editing === 'aiKey') {
+      updateShop({ ...shop, aiKey: draft.trim() })
+      setEditing(null)
+      return
+    }
+    if (editing === 'staff') {
+      const memberName = draft.trim()
+      if (!memberName) return
+      const next = [...staff, { id: crypto.randomUUID(), name: memberName, role: staffRole, note: staffRole === 'Admin' ? 'POS, products, settings' : 'POS, orders, customers' }]
+      setStaff(next)
+      saveStaff(store.id, next)
+      setEditing(null)
+      setSaved('Staff member added')
+      return
+    }
     if (editing === 'tagline') {
       localStorage.setItem(`mentura-tagline-${store.id}`, draft.trim())
       setTagline(draft.trim())
@@ -2552,117 +2639,32 @@ function SettingsPane({
           <span className="pencil" aria-hidden="true">✎</span>
         </button>
         <button type="button" className="settings-row" onClick={() => openField('currency')}>
-          <div><strong>Currency</strong><span>{currency || store.currencySymbol}</span></div>
+          <div><strong>Currency symbol</strong><span>{currency || store.currencySymbol}</span></div>
           <span className="pencil" aria-hidden="true">✎</span>
         </button>
-        <button type="button" className="settings-row" onClick={() => openField('tax')}>
-          <div><strong>Tax %</strong><span>{tax || '0'}</span></div>
+        <button type="button" className="settings-row" onClick={() => openField('upi')}>
+          <div><strong>{category === 'icecream' ? 'Transfer ID' : 'Store UPI ID'}</strong><span>{till.upiId || 'Not set'}</span></div>
           <span className="pencil" aria-hidden="true">✎</span>
         </button>
-        <p className="settings-kicker">Till options</p>
-        <label className="bill-field">
-          Low stock threshold
-          <input
-            inputMode="decimal"
-            value={String(till.lowStockThreshold)}
-            onChange={(event) => {
-              const next = { ...till, lowStockThreshold: Number(event.target.value) || 0 }
-              setTill(next)
-              saveTillSettings(store.id, next)
-            }}
-          />
-        </label>
-        <label className="bill-field">
-          {category === 'icecream' ? 'Transfer ID' : 'Store UPI ID'}
-          <input
-            value={till.upiId}
-            onChange={(event) => {
-              const next = { ...till, upiId: event.target.value }
-              setTill(next)
-              saveTillSettings(store.id, next)
-            }}
-          />
-        </label>
-        <label className="bill-field">
-          Cash variance threshold
-          <input
-            inputMode="decimal"
-            value={String(till.cashVariance)}
-            onChange={(event) => {
-              const next = { ...till, cashVariance: Number(event.target.value) || 0 }
-              setTill(next)
-              saveTillSettings(store.id, next)
-            }}
-          />
-        </label>
-        {flags.tables ? (
-          <>
-            <label className="bill-field">
-              Service charge %
-              <input
-                inputMode="decimal"
-                value={String(till.servicePercent)}
-                onChange={(event) => {
-                  const next = { ...till, servicePercent: Number(event.target.value) || 0 }
-                  setTill(next)
-                  saveTillSettings(store.id, next)
-                }}
-              />
-            </label>
-            <label className="bill-field">
-              Cover charge
-              <input
-                inputMode="decimal"
-                value={String(till.coverCharge)}
-                onChange={(event) => {
-                  const next = { ...till, coverCharge: Number(event.target.value) || 0 }
-                  setTill(next)
-                  saveTillSettings(store.id, next)
-                }}
-              />
-            </label>
-          </>
-        ) : null}
-        {flags.loyalty ? (
-          <>
-            <label className="bill-check">
-              <input
-                type="checkbox"
-                checked={till.loyaltyEnabled}
-                onChange={(event) => {
-                  const next = { ...till, loyaltyEnabled: event.target.checked }
-                  setTill(next)
-                  saveTillSettings(store.id, next)
-                }}
-              />
-              Enable dress points
-            </label>
-            <label className="bill-field">
-              Spend per 1 point
-              <input
-                inputMode="decimal"
-                value={String(till.spendPerPoint)}
-                onChange={(event) => {
-                  const next = { ...till, spendPerPoint: Number(event.target.value) || 0 }
-                  setTill(next)
-                  saveTillSettings(store.id, next)
-                }}
-              />
-            </label>
-            <label className="bill-field">
-              Point value
-              <input
-                inputMode="decimal"
-                value={String(till.pointValue)}
-                onChange={(event) => {
-                  const next = { ...till, pointValue: Number(event.target.value) || 0 }
-                  setTill(next)
-                  saveTillSettings(store.id, next)
-                }}
-              />
-            </label>
-          </>
-        ) : null}
+        <button type="button" className="settings-row" onClick={() => openField('footer')}>
+          <div><strong>Receipt footer</strong><span>{bill.footer || 'Not set'}</span></div>
+          <span className="pencil" aria-hidden="true">✎</span>
+        </button>
+        <button type="button" className="settings-row" onClick={() => updateShop({ ...shop, darkMode: !shop.darkMode })}>
+          <div>
+            <strong>Dark mode</strong>
+            <span>{shop.darkMode ? 'Dark theme enabled' : 'Light theme enabled'}</span>
+          </div>
+          <span className="pencil">{shop.darkMode ? 'On' : 'Off'}</span>
+        </button>
+        <p className="settings-kicker">Bill structure</p>
+        <button type="button" className="settings-row" onClick={() => setBillOpen(true)}>
+          <div>
+            <strong>Bill style & sections</strong>
+            <span>{BILL_STYLES.find((item) => item.id === bill.style)?.label} · reorder sections · preview</span>
+          </div>
+          <span className="pencil" aria-hidden="true">›</span>
+        </button>
         <p className="settings-kicker">Receipt printer</p>
         <button type="button" className="settings-row" onClick={() => updatePrinter({ ...printer, enabled: !printer.enabled })}>
           <div>
@@ -2674,19 +2676,41 @@ function SettingsPane({
         {printer.enabled ? (
           <>
             <div className="bill-field">
+              Connection type
+              <span className="printer-choices cols-3">
+                <button type="button" className={printer.connection === 'usb' ? 'on' : ''} onClick={() => updatePrinter({ ...printer, connection: 'usb' })}>USB</button>
+                <button type="button" className={printer.connection === 'network' ? 'on' : ''} onClick={() => updatePrinter({ ...printer, connection: 'network' })}>Network</button>
+                <button type="button" className={printer.connection === 'device' ? 'on' : ''} onClick={() => updatePrinter({ ...printer, connection: 'device' })}>This device</button>
+              </span>
+            </div>
+            {printer.connection === 'usb' ? (
+              <button type="button" className="settings-row" onClick={() => openField('printerName')}>
+                <div>
+                  <strong>{printer.printerName || 'No printer selected'}</strong>
+                  <span>{printer.paper} mm thermal receipt</span>
+                </div>
+                <span className="pencil" aria-hidden="true">✎</span>
+              </button>
+            ) : null}
+            <div className="bill-field">
               Paper width
               <span className="printer-choices">
                 <button type="button" className={printer.paper === '58' ? 'on' : ''} onClick={() => updatePrinter({ ...printer, paper: '58' })}>58 mm</button>
                 <button type="button" className={printer.paper === '80' ? 'on' : ''} onClick={() => updatePrinter({ ...printer, paper: '80' })}>80 mm</button>
               </span>
             </div>
-            <div className="bill-field">
-              Connection
-              <span className="printer-choices">
-                <button type="button" className={printer.connection === 'device' ? 'on' : ''} onClick={() => updatePrinter({ ...printer, connection: 'device' })}>This device</button>
-                <button type="button" className={printer.connection === 'network' ? 'on' : ''} onClick={() => updatePrinter({ ...printer, connection: 'network' })}>Network</button>
-              </span>
-            </div>
+            <label className="bill-field">
+              Extra space before cut
+              <input
+                className="cut-range"
+                type="range"
+                min={0}
+                max={8}
+                value={printer.cutFeed}
+                onChange={(event) => updatePrinter({ ...printer, cutFeed: Number(event.target.value) || 0 })}
+              />
+              <span className="printer-note">{printer.cutFeed === 0 ? 'Default. Each step adds one blank line before the cut.' : `${printer.cutFeed} blank line${printer.cutFeed === 1 ? '' : 's'} before the cut.`}</span>
+            </label>
             {printer.connection === 'network' ? (
               <>
                 <label className="bill-field">
@@ -2718,7 +2742,9 @@ function SettingsPane({
             <p className="printer-note">
               {printer.connection === 'network'
                 ? `Network printer${printer.printerIp ? ` ${printer.printerIp}:${printer.printerPort || 9100}` : ''}. This phone still sends the bill through its print dialog.`
-                : 'Uses this phone’s print dialog, including AirPrint and printers already saved on the device.'}
+                : printer.connection === 'usb'
+                  ? 'Open the phone or computer printer list and enter the exact printer name, for example POS-80.'
+                  : 'Uses this phone’s print dialog, including AirPrint and printers already saved on the device.'}
             </p>
             <button type="button" className="settings-row" onClick={() => updatePrinter({ ...printer, autoPrint: !printer.autoPrint })}>
               <div>
@@ -2732,32 +2758,87 @@ function SettingsPane({
             </button>
           </>
         ) : null}
-        <button
-          type="button"
-          className="settings-outline"
-          onClick={() => {
-            const raw = localStorage.getItem('mentura-local-pos') ?? '{}'
-            const blob = new Blob([raw], { type: 'application/json' })
-            const url = URL.createObjectURL(blob)
-            const link = document.createElement('a')
-            link.href = url
-            link.download = 'mentura-backup.json'
-            link.click()
-            URL.revokeObjectURL(url)
-            setSaved('Backup downloaded')
-          }}
-        >
-          Export database backup
+        <p className="settings-kicker">POS behavior</p>
+        <button type="button" className="settings-row" onClick={() => openField('tax')}>
+          <div><strong>Tax rate</strong><span>{tax || '0'}%</span></div>
+          <span className="pencil" aria-hidden="true">✎</span>
         </button>
-        <p className="settings-kicker">Customer bill</p>
-        <button type="button" className="settings-row" onClick={() => setBillOpen(true)}>
-          <div>
-            <strong>Bill style & sections</strong>
-            <span>{BILL_STYLES.find((item) => item.id === bill.style)?.label} · reorder sections · preview</span>
-          </div>
-          <span className="pencil" aria-hidden="true">›</span>
+        <button type="button" className="settings-row" onClick={() => openField('low')}>
+          <div><strong>Low stock threshold</strong><span>{till.lowStockThreshold} units</span></div>
+          <span className="pencil" aria-hidden="true">✎</span>
         </button>
-        <p className="settings-kicker">Till</p>
+        {flags.tables ? (
+          <>
+            <label className="bill-field">
+              Service charge %
+              <input
+                inputMode="decimal"
+                value={String(till.servicePercent)}
+                onChange={(event) => {
+                  const next = { ...till, servicePercent: Number(event.target.value) || 0 }
+                  setTill(next)
+                  saveTillSettings(store.id, next)
+                }}
+              />
+            </label>
+            <label className="bill-field">
+              Cover charge
+              <input
+                inputMode="decimal"
+                value={String(till.coverCharge)}
+                onChange={(event) => {
+                  const next = { ...till, coverCharge: Number(event.target.value) || 0 }
+                  setTill(next)
+                  saveTillSettings(store.id, next)
+                }}
+              />
+            </label>
+          </>
+        ) : null}
+        {flags.loyalty ? (
+          <>
+            <button type="button" className="settings-row" onClick={() => {
+              const next = { ...till, loyaltyEnabled: !till.loyaltyEnabled }
+              setTill(next)
+              saveTillSettings(store.id, next)
+            }}>
+              <div>
+                <strong>Enable dress points</strong>
+                <span>{till.loyaltyEnabled ? 'Customers earn points on this till' : 'Dress points are off'}</span>
+              </div>
+              <span className="pencil">{till.loyaltyEnabled ? 'On' : 'Off'}</span>
+            </button>
+            <label className="bill-field">
+              Spend per 1 point
+              <input
+                inputMode="decimal"
+                value={String(till.spendPerPoint)}
+                onChange={(event) => {
+                  const next = { ...till, spendPerPoint: Number(event.target.value) || 0 }
+                  setTill(next)
+                  saveTillSettings(store.id, next)
+                }}
+              />
+            </label>
+            <label className="bill-field">
+              Point value
+              <input
+                inputMode="decimal"
+                value={String(till.pointValue)}
+                onChange={(event) => {
+                  const next = { ...till, pointValue: Number(event.target.value) || 0 }
+                  setTill(next)
+                  saveTillSettings(store.id, next)
+                }}
+              />
+            </label>
+          </>
+        ) : null}
+        <p className="settings-kicker">Shift</p>
+        <button type="button" className="settings-row" onClick={() => openField('variance')}>
+          <div><strong>Cash variance threshold</strong><span>{money(till.cashVariance, currency || store.currencySymbol)}</span></div>
+          <span className="pencil" aria-hidden="true">✎</span>
+        </button>
         <h2>Shift</h2>
       {shift ? (
         <form
@@ -2818,6 +2899,92 @@ function SettingsPane({
           <li key={promo.id}><strong>{promo.name}</strong><span>{promo.value}% · {promo.active ? 'Active' : 'Off'}</span></li>
         ))}
       </ul>
+      <p className="settings-kicker">Cloud</p>
+      <button
+        type="button"
+        className="settings-row"
+        onClick={() => {
+          const next = { ...shop, cloudSync: !shop.cloudSync }
+          if (next.cloudSync) {
+            writeLocalCloudBackup()
+            next.cloudBackupAt = new Date().toISOString()
+          }
+          updateShop(next)
+        }}
+      >
+        <div>
+          <strong>Cloud sync</strong>
+          <span>{shop.cloudSync ? `Backup saved on this device${shop.cloudBackupAt ? ` · ${formatWhen(shop.cloudBackupAt, store.timezone)}` : ''}` : 'Back up sales on this device'}</span>
+        </div>
+        <span className="pencil">{shop.cloudSync ? 'On' : 'Off'}</span>
+      </button>
+      <p className="settings-kicker">AI Assistant</p>
+      <button type="button" className="settings-row" onClick={() => openField('aiKey')}>
+        <div>
+          <strong>DeepSeek API key</strong>
+          <span>{shop.aiKey ? 'Saved on this till' : 'Not set'}</span>
+        </div>
+        <span className="pencil" aria-hidden="true">✎</span>
+      </button>
+      <p className="settings-kicker">Barcode scanner</p>
+      <div className="bill-field">
+        Scanner mode
+        <span className="printer-choices">
+          <button type="button" className={shop.scannerMode === 'camera' ? 'on' : ''} onClick={() => updateShop({ ...shop, scannerMode: 'camera' })}>Camera</button>
+          <button type="button" className={shop.scannerMode === 'wedge' ? 'on' : ''} onClick={() => updateShop({ ...shop, scannerMode: 'wedge' })}>Keyboard wedge</button>
+        </span>
+      </div>
+      <button type="button" className="settings-row" onClick={() => updateShop({ ...shop, beepOnScan: !shop.beepOnScan })}>
+        <div>
+          <strong>Beep on scan</strong>
+          <span>Play a sound when a barcode is read</span>
+        </div>
+        <span className="pencil">{shop.beepOnScan ? 'On' : 'Off'}</span>
+      </button>
+      <p className="settings-kicker">Security</p>
+      <ul className="desk-list">
+        {staff.map((member) => (
+          <li key={member.id}><strong>{member.name}</strong><span>{member.role} · {member.note}</span></li>
+        ))}
+      </ul>
+      <button type="button" className="settings-row" onClick={() => openField('staff')}>
+        <div><strong>Add staff member</strong><span>Name and role for this till</span></div>
+        <span className="pencil" aria-hidden="true">›</span>
+      </button>
+      <button type="button" className="settings-row" onClick={onSignOut}>
+        <div><strong>Sign out</strong><span>Signed in as {cashier}</span></div>
+        <span className="pencil" aria-hidden="true">›</span>
+      </button>
+      <button type="button" className="settings-row" onClick={() => openField('pin')}>
+        <div><strong>Supervisor PIN</strong><span>{shop.supervisorPin ? 'Set — tap to change' : 'Not set'}</span></div>
+        <span className="pencil" aria-hidden="true">✎</span>
+      </button>
+      <p className="settings-kicker">About</p>
+      <div className="settings-row">
+        <div><strong>App version</strong><span>{APP_VERSION}</span></div>
+      </div>
+      <div className="settings-row">
+        <div><strong>Database size</strong><span>{dbSize}</span></div>
+        <button type="button" aria-label="Refresh database size" onClick={() => setDbSize(formatBytes(localDatabaseBytes()))}>Refresh</button>
+      </div>
+      <button
+        type="button"
+        className="products-add settings-plan"
+        onClick={() => {
+          const raw = localStorage.getItem('mentura-local-pos') ?? '{}'
+          const blob = new Blob([raw], { type: 'application/json' })
+          const url = URL.createObjectURL(blob)
+          const link = document.createElement('a')
+          link.href = url
+          link.download = 'mentura-backup.json'
+          link.click()
+          URL.revokeObjectURL(url)
+          setSaved('Backup downloaded')
+          setDbSize(formatBytes(localDatabaseBytes()))
+        }}
+      >
+        Export database backup
+      </button>
       </div>
       {editing ? (
         <div className="g-sheet-wrap" role="presentation" onClick={() => setEditing(null)}>
@@ -2830,12 +2997,22 @@ function SettingsPane({
             }}
           >
             <header className="g-sheet-head">
-              <h2>{editing === 'name' ? 'Store name' : editing === 'tagline' ? 'Store tagline' : editing === 'address' ? 'Store address' : editing === 'phone' ? 'Store phone' : editing === 'currency' ? 'Currency' : 'Tax %'}</h2>
+              <h2>{editing === 'name' ? 'Store name' : editing === 'tagline' ? 'Store tagline' : editing === 'address' ? 'Store address' : editing === 'phone' ? 'Store phone' : editing === 'currency' ? 'Currency symbol' : editing === 'footer' ? 'Receipt footer' : editing === 'upi' ? (category === 'icecream' ? 'Transfer ID' : 'Store UPI ID') : editing === 'low' ? 'Low stock threshold' : editing === 'variance' ? 'Cash variance threshold' : editing === 'pin' ? 'Supervisor PIN' : editing === 'printerName' ? 'Printer name' : editing === 'aiKey' ? 'DeepSeek API key' : editing === 'staff' ? 'Add staff member' : 'Tax rate'}</h2>
               <button type="button" className="grocery-close" onClick={() => setEditing(null)}>Close</button>
             </header>
+            {editing === 'staff' ? (
+              <div className="printer-choices">
+                <button type="button" className={staffRole === 'Admin' ? 'on' : ''} onClick={() => setStaffRole('Admin')}>Admin</button>
+                <button type="button" className={staffRole === 'Staff' ? 'on' : ''} onClick={() => setStaffRole('Staff')}>Staff</button>
+              </div>
+            ) : null}
             <label className="desk-field">
-              Value
-              <input value={draft} onChange={(event) => setDraft(event.target.value)} />
+              {editing === 'staff' ? 'Name' : editing === 'pin' ? '4-digit PIN' : 'Value'}
+              <input
+                value={draft}
+                inputMode={editing === 'pin' || editing === 'low' || editing === 'variance' || editing === 'tax' ? 'decimal' : 'text'}
+                onChange={(event) => setDraft(event.target.value)}
+              />
             </label>
             <button type="submit" className="g-pay">Save</button>
           </form>
@@ -2849,7 +3026,7 @@ function SettingsPane({
               <span>Printer test</span>
             </header>
             <p>{printer.paper} mm receipt</p>
-            <p>{printer.connection === 'network' ? `${printer.printerIp || 'No IP'}:${printer.printerPort || 9100}` : 'This device'}</p>
+            <p>{printer.connection === 'network' ? `${printer.printerIp || 'No IP'}:${printer.printerPort || 9100}` : printer.connection === 'usb' ? (printer.printerName || 'USB printer') : 'This device'}</p>
             <p className="bill-footer">If this prints, the receipt printer is ready.</p>
           </article>
         </div>

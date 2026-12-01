@@ -39,7 +39,9 @@ import {
   addLoyaltyPoints,
   earnPoints,
   loadPrinterSettings,
+  loadShopSettings,
   loadTables,
+  playScanBeep,
   loadTickets,
   loadTillSettings,
   loyaltyBalance,
@@ -113,6 +115,7 @@ export function GroceryPos({
   const [mobileCart, setMobileCart] = useState(false)
   const [scanning, setScanning] = useState(false)
   const [till, setTill] = useState<TillSettings>(() => loadTillSettings(''))
+  const [scannerMode, setScannerMode] = useState<'camera' | 'wedge'>('camera')
   const [promos, setPromos] = useState<DeskPromotion[]>([])
   const [orderType, setOrderType] = useState<'dine-in' | 'takeaway' | 'delivery'>('dine-in')
   const [tableLabel, setTableLabel] = useState('')
@@ -230,6 +233,8 @@ export function GroceryPos({
   useEffect(() => {
     if (!storeId) return
     setTill(loadTillSettings(storeId))
+    const shop = loadShopSettings(storeId)
+    setScannerMode(shop.scannerMode)
     document.documentElement.dataset.paper = loadPrinterSettings(storeId).paper
     loadDeskPromotions(client, storeId).then(setPromos).catch(() => setPromos([]))
   }, [client, storeId])
@@ -286,6 +291,7 @@ export function GroceryPos({
     if (!code) return
     const match = products.find((product) => product.barcode.trim().toLowerCase() === code)
     if (!match || (!till.allowNegativeStock && match.stockQty <= 0)) return
+    if (storeId && loadShopSettings(storeId).beepOnScan) playScanBeep()
     addProduct(match)
     setQuery('')
   }
@@ -304,6 +310,7 @@ export function GroceryPos({
     }
     setQuery('')
     setError('')
+    if (storeId && loadShopSettings(storeId).beepOnScan) playScanBeep()
     addProduct(match)
   }
 
@@ -516,9 +523,11 @@ export function GroceryPos({
           <span className="scan-mark" aria-hidden="true">⌗</span>
         )}
       </label>
-      <button type="button" className="ice-scan-open" onClick={() => setScanning(true)}>
-        Scan barcode
-      </button>
+      {scannerMode === 'camera' ? (
+        <button type="button" className="ice-scan-open" onClick={() => setScanning(true)}>
+          Scan barcode
+        </button>
+      ) : null}
       {flags.tables ? (
         <div className="grocery-chips">
           {(['dine-in', 'takeaway', 'delivery'] as const).map((type) => (
