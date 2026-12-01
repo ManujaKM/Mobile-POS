@@ -66,6 +66,8 @@ export type PrinterSettings = {
   printerIp: string
   printerPort: number
   printerName: string
+  usbVendorId: number
+  usbProductId: number
   cutFeed: number
 }
 
@@ -77,11 +79,18 @@ const PRINTER_DEFAULTS: PrinterSettings = {
   printerIp: '',
   printerPort: 9100,
   printerName: '',
+  usbVendorId: 0,
+  usbProductId: 0,
   cutFeed: 0,
 }
 
 function printerKey(storeId: string) {
   return `mentura-printer-${storeId}`
+}
+
+function usbId(value: unknown) {
+  const id = Number(value)
+  return Number.isInteger(id) && id >= 0 && id <= 0xffff ? id : 0
 }
 
 export function loadPrinterSettings(storeId: string): PrinterSettings {
@@ -101,6 +110,8 @@ export function loadPrinterSettings(storeId: string): PrinterSettings {
       printerIp: String(saved.printerIp ?? ''),
       printerPort: port >= 1 && port <= 65535 ? port : 9100,
       printerName: String(saved.printerName ?? ''),
+      usbVendorId: usbId(saved.usbVendorId),
+      usbProductId: usbId(saved.usbProductId),
       cutFeed,
       enabled: saved.enabled !== false,
       autoPrint: saved.autoPrint !== false,

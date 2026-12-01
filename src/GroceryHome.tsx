@@ -66,6 +66,7 @@ import {
   saveStoreLogo,
   type BillLayout,
 } from './bill'
+import { PrinterPicker } from './PrinterPicker'
 import { readRememberedStore, writeRememberedStore } from './prefs'
 import { formatWhen, periodWindow, todayYmd } from './time'
 import './grocery.css'
@@ -2413,11 +2414,6 @@ function SettingsPane({
       setEditing(null)
       return
     }
-    if (editing === 'printerName') {
-      updatePrinter({ ...printer, printerName: draft.trim(), connection: 'usb' })
-      setEditing(null)
-      return
-    }
     if (editing === 'aiKey') {
       updateShop({ ...shop, aiKey: draft.trim() })
       setEditing(null)
@@ -2684,7 +2680,7 @@ function SettingsPane({
               </span>
             </div>
             {printer.connection === 'usb' ? (
-              <button type="button" className="settings-row" onClick={() => openField('printerName')}>
+              <button type="button" className="settings-row" onClick={() => { setError(''); setSaved(''); setEditing('printerName') }}>
                 <div>
                   <strong>{printer.printerName || 'No printer selected'}</strong>
                   <span>{printer.paper} mm thermal receipt</span>
@@ -2743,7 +2739,7 @@ function SettingsPane({
               {printer.connection === 'network'
                 ? `Network printer${printer.printerIp ? ` ${printer.printerIp}:${printer.printerPort || 9100}` : ''}. This phone still sends the bill through its print dialog.`
                 : printer.connection === 'usb'
-                  ? 'Open the phone or computer printer list and enter the exact printer name, for example POS-80.'
+                  ? 'Choose a printer that is plugged into this computer.'
                   : 'Uses this phone’s print dialog, including AirPrint and printers already saved on the device.'}
             </p>
             <button type="button" className="settings-row" onClick={() => updatePrinter({ ...printer, autoPrint: !printer.autoPrint })}>
@@ -2986,7 +2982,17 @@ function SettingsPane({
         Export database backup
       </button>
       </div>
-      {editing ? (
+      {editing === 'printerName' ? (
+        <PrinterPicker
+          printer={printer}
+          onClose={() => setEditing(null)}
+          onSave={(next) => {
+            updatePrinter(next)
+            setEditing(null)
+          }}
+        />
+      ) : null}
+      {editing && editing !== 'printerName' ? (
         <div className="g-sheet-wrap" role="presentation" onClick={() => setEditing(null)}>
           <form
             className="g-sheet"
@@ -2997,7 +3003,7 @@ function SettingsPane({
             }}
           >
             <header className="g-sheet-head">
-              <h2>{editing === 'name' ? 'Store name' : editing === 'tagline' ? 'Store tagline' : editing === 'address' ? 'Store address' : editing === 'phone' ? 'Store phone' : editing === 'currency' ? 'Currency symbol' : editing === 'footer' ? 'Receipt footer' : editing === 'upi' ? (category === 'icecream' ? 'Transfer ID' : 'Store UPI ID') : editing === 'low' ? 'Low stock threshold' : editing === 'variance' ? 'Cash variance threshold' : editing === 'pin' ? 'Supervisor PIN' : editing === 'printerName' ? 'Printer name' : editing === 'aiKey' ? 'DeepSeek API key' : editing === 'staff' ? 'Add staff member' : 'Tax rate'}</h2>
+              <h2>{editing === 'name' ? 'Store name' : editing === 'tagline' ? 'Store tagline' : editing === 'address' ? 'Store address' : editing === 'phone' ? 'Store phone' : editing === 'currency' ? 'Currency symbol' : editing === 'footer' ? 'Receipt footer' : editing === 'upi' ? (category === 'icecream' ? 'Transfer ID' : 'Store UPI ID') : editing === 'low' ? 'Low stock threshold' : editing === 'variance' ? 'Cash variance threshold' : editing === 'pin' ? 'Supervisor PIN' : editing === 'aiKey' ? 'DeepSeek API key' : editing === 'staff' ? 'Add staff member' : 'Tax rate'}</h2>
               <button type="button" className="grocery-close" onClick={() => setEditing(null)}>Close</button>
             </header>
             {editing === 'staff' ? (
