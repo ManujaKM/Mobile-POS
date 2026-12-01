@@ -1008,6 +1008,41 @@
   align-items: center;
 }
 
+.promo-form {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 88px auto;
+  gap: 8px;
+  align-items: center;
+  width: 100%;
+}
+
+.promo-form input {
+  width: 100%;
+  min-height: 44px;
+  border: 1px solid #d7e3d7;
+  border-radius: 12px;
+  padding: 0 12px;
+  background: #fff;
+}
+
+.promo-form .g-pay {
+  width: auto;
+  min-height: 44px;
+  padding: 0 16px;
+  white-space: nowrap;
+}
+
+@media (max-width: 640px) {
+  .promo-form {
+    grid-template-columns: minmax(0, 1fr) 88px;
+  }
+
+  .promo-form .g-pay {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+}
+
 .desk-list {
   list-style: none;
   margin: 0;
@@ -1654,8 +1689,13 @@
   font-weight: 700;
 }
 
-.settings-plan {
+.settings-page .settings-plan {
   display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  max-width: none;
+  box-sizing: border-box;
   text-decoration: none;
 }
 

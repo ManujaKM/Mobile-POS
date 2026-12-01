@@ -2161,7 +2161,7 @@ function SettingsPane({
         >
           Refresh license
         </button>
-        <a className="products-add wide settings-plan" href="https://menturapos.com" target="_blank" rel="noreferrer">
+        <a className="products-add settings-plan" href="https://menturapos.com" target="_blank" rel="noreferrer">
           Manage plan at menturapos.com
         </a>
         <div className="settings-row">
@@ -2248,7 +2248,7 @@ function SettingsPane({
       )}
       <h2>Promotions</h2>
       <form
-        className="desk-inline"
+        className="promo-form"
         onSubmit={(event) => {
           event.preventDefault()
           saveDeskPromotion(client, store.id, { name: promoName, type: 'percent', value: Number(promoValue) || 0, code: '' })
