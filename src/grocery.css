@@ -561,6 +561,17 @@
   font-weight: 650;
 }
 
+.shop-sign-in input {
+  width: 100%;
+  min-height: 48px;
+  border: 1px solid #d7e3d7;
+  border-radius: 12px;
+  padding: 0 12px;
+  font: inherit;
+  font-size: 16px;
+  background: #fff;
+}
+
 .g-error {
   margin: 0;
   color: #b71c1c;
@@ -2415,6 +2426,150 @@
   .grocery .g-stepper button,
   .grocery .pos-charge {
     min-height: 44px;
+  }
+
+  .grocery-home .ice-top > div {
+    flex: 1;
+  }
+
+  .grocery-home .ice-top img {
+    display: none;
+  }
+
+  .products-toolbar {
+    flex-wrap: wrap;
+    align-items: stretch;
+    gap: 8px;
+    padding: 12px 14px;
+  }
+
+  .products-search,
+  .products-name {
+    flex: 1 1 100%;
+    min-width: 0;
+    max-width: none;
+  }
+
+  .products-count {
+    margin-right: auto;
+    align-self: center;
+  }
+
+  .products-search input,
+  .products-name,
+  .grocery-search input,
+  .desk-field input,
+  .desk-field select,
+  .desk-form input,
+  .desk-inline input,
+  .desk-inline select,
+  .g-sheet input,
+  .g-sheet select,
+  .g-sheet textarea,
+  .shop-sign-in input,
+  .bill-field input,
+  .bill-field textarea,
+  .date-custom input,
+  .stock-list input,
+  .grn-line input {
+    font-size: 16px;
+  }
+
+  .products-fab {
+    right: 14px;
+    bottom: calc(78px + env(safe-area-inset-bottom));
+    z-index: 30;
+  }
+
+  .products-body {
+    padding-bottom: calc(150px + env(safe-area-inset-bottom));
+  }
+
+  .products-title {
+    padding: 14px 14px 0;
+  }
+
+  .products-body,
+  .products-error,
+  .insight-row,
+  .studio-segment {
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+
+  .insight-row {
+    flex-wrap: wrap;
+    overflow: visible;
+  }
+
+  .date-row {
+    flex-wrap: wrap;
+    overflow: visible;
+    padding: 10px 14px 0;
+  }
+
+  .date-chip,
+  .insight-chip {
+    min-height: 40px;
+  }
+
+  .date-custom {
+    display: grid;
+    grid-template-columns: 1fr;
+    padding-left: 14px;
+    padding-right: 14px;
+  }
+
+  .desk-inline {
+    grid-template-columns: 1fr;
+  }
+
+  .desk-inline .g-pay,
+  .desk-inline button {
+    width: 100%;
+  }
+
+  .grn-line {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .grn-line input:nth-child(3),
+  .grn-line button {
+    grid-column: 1 / -1;
+  }
+
+  .report-kpis strong,
+  .settings-row strong,
+  .settings-row span,
+  .studio-list strong,
+  .studio-list span {
+    overflow-wrap: anywhere;
+  }
+
+  .settings-row {
+    align-items: flex-start;
+    min-height: 48px;
+  }
+
+  .settings-row > div {
+    min-width: 0;
+  }
+
+  .studio-list li > button {
+    min-width: 0;
+  }
+
+  .printer-choices.cols-3 {
+    grid-template-columns: 1fr;
+  }
+
+  .printer-choices.cols-3 button + button {
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+
+  .grocery.grocery-docked .grocery-grid {
+    padding-bottom: calc(168px + env(safe-area-inset-bottom));
   }
 }
 

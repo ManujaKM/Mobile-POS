@@ -23,6 +23,10 @@
   box-sizing: border-box;
 }
 
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
 body {
   margin: 0;
 }
@@ -1563,6 +1567,16 @@ tbody tr.clickable:hover {
     font-size: 0.84rem;
     font-weight: 600;
     color: #3a3a4a;
+  }
+
+  input,
+  select,
+  textarea {
+    font-size: 16px;
+  }
+
+  .table-wrap {
+    -webkit-overflow-scrolling: touch;
   }
 
   .auth-screen input {
