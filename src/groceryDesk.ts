@@ -282,6 +282,27 @@ export async function saveDeskCustomer(
   if (error) throw new Error(error.message)
 }
 
+export async function updateDeskCustomer(
+  client: SupabaseClient,
+  storeId: string,
+  customer: DeskCustomer,
+  input: { name: string; phone: string; creditLimit: number },
+): Promise<void> {
+  const name = input.name.trim()
+  if (!name) throw new Error('Enter the customer name')
+  const { error } = await client
+    .from('customers')
+    .update({
+      name,
+      phone: input.phone.trim() || null,
+      credit_limit: round2(input.creditLimit),
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', customer.id)
+    .eq('store_id', storeId)
+  if (error) throw new Error(error.message)
+}
+
 export async function collectDeskCredit(
   client: SupabaseClient,
   storeId: string,

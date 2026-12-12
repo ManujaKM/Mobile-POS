@@ -34,6 +34,7 @@ import {
   returnDeskGrn,
   saveDeskCategory,
   saveDeskCustomer,
+  updateDeskCustomer,
   saveDeskProduct,
   saveDeskPromotion,
   saveDeskPurchase,
@@ -1917,7 +1918,7 @@ function CustomersPane({ client, store, category }: { client: SupabaseClient; st
   const [error, setError] = useState('')
   const [query, setQuery] = useState('')
   const [creditOnly, setCreditOnly] = useState(false)
-  const [adding, setAdding] = useState(false)
+  const [editing, setEditing] = useState<DeskCustomer | 'new' | null>(null)
 
   function reload() {
     return loadDeskCustomers(client, store.id).then(setCustomers)
@@ -1926,6 +1927,20 @@ function CustomersPane({ client, store, category }: { client: SupabaseClient; st
   useEffect(() => {
     reload().catch((err: unknown) => setError(err instanceof Error ? err.message : 'Could not load customers'))
   }, [client, store.id])
+
+  function openCustomer(customer: DeskCustomer | 'new') {
+    if (customer === 'new') {
+      setName('')
+      setPhone('')
+      setLimit('0')
+    } else {
+      setName(customer.name)
+      setPhone(customer.phone)
+      setLimit(String(customer.creditLimit))
+    }
+    setEditing(customer)
+    setError('')
+  }
 
   const needle = query.trim().toLowerCase()
   const visible = customers.filter((customer) => {
@@ -1944,7 +1959,7 @@ function CustomersPane({ client, store, category }: { client: SupabaseClient; st
           <span className="sr">Search by name or phone</span>
           <input value={query} placeholder="Search by name or phone..." onChange={(event) => setQuery(event.target.value)} />
         </label>
-        <button type="button" className="products-add" onClick={() => setAdding(true)}>
+        <button type="button" className="products-add" onClick={() => openCustomer('new')}>
           <StudioGlyph name="person" />
           + Add customer
         </button>
@@ -1965,21 +1980,24 @@ function CustomersPane({ client, store, category }: { client: SupabaseClient; st
             <strong>{needle || creditOnly ? 'No customers found' : 'No customers yet'}</strong>
             <p>{needle || creditOnly ? 'Try another search or the All list.' : 'Add your first customer to start tracking purchases.'}</p>
             {needle || creditOnly ? null : (
-              <button type="button" className="products-add wide" onClick={() => setAdding(true)}>+ Add customer</button>
+              <button type="button" className="products-add wide" onClick={() => openCustomer('new')}>+ Add customer</button>
             )}
           </div>
         ) : (
           <ul className="studio-list">
             {visible.map((customer) => (
               <li key={customer.id}>
-                <div>
-                  <strong>{customer.name}</strong>
+                <button type="button" className="studio-open" onClick={() => openCustomer(customer)}>
                   <span>
-                    {customer.phone || 'No phone'} · spent {money(customer.totalSpent, store.currencySymbol)} · credit{' '}
-                    {money(customer.creditBalance, store.currencySymbol)}
-                    {shopFlags(category).loyalty ? ` · ${loyaltyBalance(store.id, customer.localId)} points` : ''}
+                    <strong>{customer.name}</strong>
+                    <span>
+                      {customer.phone || 'No phone'} · spent {money(customer.totalSpent, store.currencySymbol)} · credit{' '}
+                      {money(customer.creditBalance, store.currencySymbol)}
+                      {shopFlags(category).loyalty ? ` · ${loyaltyBalance(store.id, customer.localId)} points` : ''}
+                    </span>
                   </span>
-                </div>
+                  <em>Edit</em>
+                </button>
                 {customer.creditBalance > 0 ? (
                   <button
                     type="button"
@@ -1999,28 +2017,33 @@ function CustomersPane({ client, store, category }: { client: SupabaseClient; st
           </ul>
         )}
       </div>
-      {adding ? (
-        <div className="g-sheet-wrap" role="presentation" onClick={() => setAdding(false)}>
+      {editing ? (
+        <div className="g-sheet-wrap" role="presentation" onClick={() => setEditing(null)}>
           <form
             className="g-sheet"
             onClick={(event) => event.stopPropagation()}
             onSubmit={(event) => {
               event.preventDefault()
-              saveDeskCustomer(client, store.id, { name, phone, email: '', creditLimit: Number(limit) || 0 })
+              const input = { name, phone, creditLimit: Number(limit) || 0 }
+              const save = editing === 'new'
+                ? saveDeskCustomer(client, store.id, { ...input, email: '' })
+                : updateDeskCustomer(client, store.id, editing, input)
+              save
                 .then(() => {
                   setName('')
                   setPhone('')
                   setLimit('0')
-                  setAdding(false)
+                  setEditing(null)
                   return reload()
                 })
-                .catch((err: unknown) => setError(err instanceof Error ? err.message : 'Could not add the customer'))
+                .catch((err: unknown) => setError(err instanceof Error ? err.message : editing === 'new' ? 'Could not add the customer' : 'Could not save the customer'))
             }}
           >
             <header className="g-sheet-head">
-              <h2>Add customer</h2>
-              <button type="button" className="grocery-close" onClick={() => setAdding(false)}>Close</button>
+              <h2>{editing === 'new' ? 'Add customer' : 'Edit customer'}</h2>
+              <button type="button" className="grocery-close" onClick={() => setEditing(null)}>Close</button>
             </header>
+            {error ? <p className="g-error">{error}</p> : null}
             <label className="desk-field">Name<input value={name} required onChange={(event) => setName(event.target.value)} /></label>
             <label className="desk-field">Phone<input value={phone} onChange={(event) => setPhone(event.target.value)} /></label>
             <label className="desk-field">Credit limit<input inputMode="decimal" value={limit} onChange={(event) => setLimit(event.target.value)} /></label>
