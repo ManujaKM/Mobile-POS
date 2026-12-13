@@ -67,6 +67,7 @@ export type BillCopy = {
   change: string
   customer: string
   cashier: string
+  prescription: string
   showChange: boolean
 }
 
@@ -220,6 +221,7 @@ export function sampleBill(store: GroceryStore, tagline: string, logoUrl = '', c
     change: rs(0),
     customer: '-',
     cashier,
+    prescription: '',
     showChange: false,
   }
 }
@@ -239,6 +241,7 @@ export function saleBill(input: {
   change: number
   customer: string
   cashier: string
+  prescription?: string
 }): BillCopy {
   const stamp = clock(input.at, input.store.timezone)
   const paid = input.method === 'credit' ? 0 : input.total
@@ -268,6 +271,7 @@ export function saleBill(input: {
     change: rs(input.change),
     customer: input.customer && input.customer !== 'Walk-in customer' ? input.customer : '-',
     cashier: input.cashier || 'Cashier',
+    prescription: input.prescription?.trim() ?? '',
     showChange: input.change > 0,
   }
 }
@@ -300,6 +304,7 @@ function BillBlock({ id, layout, copy }: { id: BillSectionId; layout: BillLayout
       <section className="bill-meta">
         <p className="bill-when"><span>Date: {copy.date}</span><span>Time: {copy.time}</span></p>
         <p>Invoice: {copy.orderNumber}</p>
+        {copy.prescription ? <p>Prescription: {copy.prescription}</p> : null}
         <p>Customer: {copy.customer}</p>
         <p>Cashier: {copy.cashier}</p>
       </section>

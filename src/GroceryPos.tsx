@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import bakeryLogo from './assets/bakery-logo.png'
 import groceryLogo from './assets/grocery-logo.png'
@@ -128,16 +129,19 @@ export function GroceryPos({
   const flags = shopFlags(category)
 
   useEffect(() => {
-    if (sheet !== 'done' || !receipt || !storeId) return
+    if (!receipt || sheet === 'done' || !storeId) return
     const printer = loadPrinterSettings(storeId)
     document.documentElement.dataset.paper = printer.paper
-    if (!printer.enabled || !printer.autoPrint) return
     const order = receipt.copy.orderNumber
-    if (printedBill.current === order) return
+    if (!printer.enabled || !printer.autoPrint || printedBill.current === order) {
+      setReceipt(null)
+      return
+    }
     const timer = window.setTimeout(() => {
       printedBill.current = order
       window.print()
-    }, 250)
+      setReceipt(null)
+    }, 50)
     return () => window.clearTimeout(timer)
   }, [sheet, receipt, storeId])
 
@@ -376,31 +380,31 @@ export function GroceryPos({
         }
         saveTickets(store.id, [ticket, ...tickets].slice(0, 40))
       }
-      setReceipt({
-        stockWarning: sale.stockWarning,
-        layout: loadBill(store.id),
-        copy: saleBill({
-          store,
-          tagline: localStorage.getItem(`mentura-tagline-${store.id}`) ?? '',
-          logoUrl: loadStoreLogo(store.id) || CategoryPickLogos[category],
-          logoIsCustom: Boolean(loadStoreLogo(store.id)),
-          orderNumber: sale.orderNumber,
-          at: new Date(),
-          lines: sold,
-          subtotal: totals.subtotal,
-          tax: totals.tax,
-          total: sale.total,
-          method: paidMethod,
-          change: sale.change,
-          customer: paidCustomer,
-          cashier,
-        }),
+      const printer = loadPrinterSettings(store.id)
+      const copy = saleBill({
+        store,
+        tagline: localStorage.getItem(`mentura-tagline-${store.id}`) ?? '',
+        logoUrl: loadStoreLogo(store.id) || CategoryPickLogos[category],
+        logoIsCustom: Boolean(loadStoreLogo(store.id)),
+        orderNumber: sale.orderNumber,
+        at: new Date(),
+        lines: sold,
+        subtotal: totals.subtotal,
+        tax: totals.tax,
+        total: sale.total,
+        method: paidMethod,
+        change: sale.change,
+        customer: paidCustomer,
+        cashier,
+        prescription: flags.prescriptions ? rxNumber.trim() : '',
       })
+      setReceipt(printer.enabled && printer.autoPrint ? { stockWarning: sale.stockWarning, layout: loadBill(store.id), copy } : null)
+      if (sale.stockWarning) setError(`Sale saved. Stock did not update: ${sale.stockWarning}`)
       setMobileCart(false)
       setCart([])
       setDiscount('0')
       setTicket(ticketStamp())
-      setSheet('done')
+      setSheet(null)
       setTendered('')
       setRedeemPoints('')
       setRxNumber('')
@@ -731,7 +735,7 @@ export function GroceryPos({
       ) : null}
 
       {sheet ? (
-        <div className="g-sheet-wrap" role="presentation" onClick={() => sheet !== 'done' && setSheet(null)}>
+        <div className="g-sheet-wrap" role="presentation" onClick={() => { setSheet(null); setReceipt(null) }}>
           <section className="g-sheet" role="dialog" aria-modal="true" onClick={(event) => event.stopPropagation()}>
             {sheet === 'weigh' && weighProduct ? (
               <form
@@ -1132,6 +1136,14 @@ export function GroceryPos({
           </section>
         </div>
       ) : null}
+      {receipt && sheet !== 'done'
+        ? createPortal(
+            <div className="g-done sale-print-host" aria-hidden="true">
+              <CustomerBill layout={receipt.layout} copy={receipt.copy} />
+            </div>,
+            document.body,
+          )
+        : null}
       {scanning ? <IceScan onCode={applyScan} onClose={() => setScanning(false)} /> : null}
     </div>
   )

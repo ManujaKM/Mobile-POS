@@ -2990,39 +2990,71 @@
   display: none;
 }
 
+.sale-print-host {
+  position: fixed;
+  left: 0;
+  top: 0;
+  width: 80mm;
+  overflow: visible;
+  pointer-events: none;
+  transform: translateX(-120vw);
+}
+
+@page {
+  margin: 2mm;
+}
+
+@page roll-80 {
+  size: 80mm auto;
+  margin: 2mm;
+}
+
+@page roll-58 {
+  size: 58mm auto;
+  margin: 2mm;
+}
+
 @media print {
-  body * {
-    visibility: hidden;
+  html,
+  body {
+    height: auto !important;
+    min-height: 0 !important;
+    overflow: visible !important;
+    background: #fff !important;
   }
 
-  .g-done,
-  .g-done * {
-    visibility: visible;
+  #mentura-portal-root {
+    display: none !important;
   }
 
-  .g-done .bill-actions,
-  .g-done .bill-actions * {
-    display: none;
-  }
-
-  .g-done {
-    position: absolute;
-    left: 0;
-    top: 0;
-    width: 100%;
+  .sale-print-host {
+    page: roll-80;
+    position: static !important;
+    transform: none !important;
+    left: auto !important;
+    top: auto !important;
+    width: 80mm !important;
+    height: auto !important;
+    overflow: visible !important;
     background: #fff;
   }
 
-  .g-done .customer-bill {
-    display: block;
+  .sale-print-host .customer-bill {
+    display: block !important;
     box-shadow: none;
-    margin: 0 auto;
+    border: 0;
+    margin: 0;
     width: 80mm;
     max-width: 80mm;
     padding-bottom: calc(var(--cut-feed, 0) * 1.15em);
   }
 
-  html[data-paper='58'] .g-done .customer-bill {
+  html[data-paper='58'] .sale-print-host {
+    page: roll-58;
+    width: 58mm !important;
+  }
+
+  html[data-paper='58'] .sale-print-host .customer-bill {
     width: 58mm;
     max-width: 58mm;
   }

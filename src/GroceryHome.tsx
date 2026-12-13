@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { createPortal } from 'react-dom'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import {
   loadCreditCustomers,
@@ -3066,19 +3067,22 @@ function SettingsPane({
           </form>
         </div>
       ) : null}
-      {testingPrint ? (
-        <div className="g-done print-sample">
-          <article className="customer-bill">
-            <header className="bill-shop">
-              <strong>{name || store.name}</strong>
-              <span>Printer test</span>
-            </header>
-            <p>{printer.paper} mm receipt</p>
-            <p>{printer.connection === 'network' ? `${printer.printerIp || 'No IP'}:${printer.printerPort || 9100}` : printer.connection === 'usb' ? (printer.printerName || 'USB printer') : 'This device'}</p>
-            <p className="bill-footer">If this prints, the receipt printer is ready.</p>
-          </article>
-        </div>
-      ) : null}
+      {testingPrint
+        ? createPortal(
+            <div className="g-done sale-print-host print-sample">
+              <article className="customer-bill">
+                <header className="bill-shop">
+                  <strong>{name || store.name}</strong>
+                  <span>Printer test</span>
+                </header>
+                <p>{printer.paper} mm receipt</p>
+                <p>{printer.connection === 'network' ? `${printer.printerIp || 'No IP'}:${printer.printerPort || 9100}` : printer.connection === 'usb' ? (printer.printerName || 'USB printer') : 'This device'}</p>
+                <p className="bill-footer">If this prints, the receipt printer is ready.</p>
+              </article>
+            </div>,
+            document.body,
+          )
+        : null}
     </section>
   )
 }
