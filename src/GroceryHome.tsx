@@ -68,6 +68,7 @@ import {
   saveStoreLogo,
   type BillLayout,
 } from './bill'
+import { printBill } from './printBill'
 import { PrinterPicker } from './PrinterPicker'
 import { readRememberedStore, writeRememberedStore } from './prefs'
 import { formatWhen, periodWindow, todayYmd } from './time'
@@ -2362,11 +2363,16 @@ function SettingsPane({
   useEffect(() => {
     if (!testingPrint) return
     document.documentElement.dataset.paper = printer.paper
+    let cancel = false
     const timer = window.setTimeout(() => {
-      window.print()
-      setTestingPrint(false)
+      void printBill().finally(() => {
+        if (!cancel) setTestingPrint(false)
+      })
     }, 200)
-    return () => window.clearTimeout(timer)
+    return () => {
+      cancel = true
+      window.clearTimeout(timer)
+    }
   }, [testingPrint, printer.paper])
 
   function updatePrinter(next: PrinterSettings) {

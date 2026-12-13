@@ -9,7 +9,6 @@ import retailLogo from './assets/retail-logo.png'
 import textileLogo from './assets/textile-logo.png'
 import {
   completeGrocerySale,
-  asksQuantityOnAdd,
   lineKey,
   linePrice,
   lineSubtotal,
@@ -34,6 +33,7 @@ import {
 } from './grocery'
 import { loadPeriodSummary } from './data'
 import { CustomerBill, loadBill, loadStoreLogo, saleBill, type BillCopy, type BillLayout } from './bill'
+import { printBill } from './printBill'
 import { IceScan } from './IceScan'
 import { loadDeskCustomers, loadDeskPromotions, loadOpenShift, openDeskShift, recordCashMove, type DeskCustomer, type DeskPromotion, type DeskShift } from './groceryDesk'
 import {
@@ -63,7 +63,7 @@ function heldKey(category: ShopCategory): string {
   return `mentura-held-bills-${category}`
 }
 
-type Sheet = 'cart' | 'pay' | 'done' | 'weigh' | 'recall' | 'shift' | 'cash' | 'modifiers' | null
+type Sheet = 'cart' | 'pay' | 'done' | 'recall' | 'shift' | 'cash' | 'modifiers' | null
 
 const STORE_PICK = 'mentura-grocery-store'
 
@@ -93,8 +93,6 @@ export function GroceryPos({
   const [cart, setCart] = useState<CartLine[]>([])
   const [discount, setDiscount] = useState('0')
   const [sheet, setSheet] = useState<Sheet>(null)
-  const [weighProduct, setWeighProduct] = useState<GroceryProduct | null>(null)
-  const [weighQty, setWeighQty] = useState('1')
   const [method, setMethod] = useState<PayMethod>('cash')
   const [tendered, setTendered] = useState('')
   const [busy, setBusy] = useState(false)
@@ -124,7 +122,6 @@ export function GroceryPos({
   const [redeemPoints, setRedeemPoints] = useState('')
   const [modifierProduct, setModifierProduct] = useState<GroceryProduct | null>(null)
   const [modifierPick, setModifierPick] = useState<Record<string, string>>({})
-  const [pendingExtras, setPendingExtras] = useState<LineExtra[]>([])
   const printedBill = useRef('')
   const flags = shopFlags(category)
 
@@ -137,12 +134,17 @@ export function GroceryPos({
       setReceipt(null)
       return
     }
+    printedBill.current = order
+    let cancel = false
     const timer = window.setTimeout(() => {
-      printedBill.current = order
-      window.print()
-      setReceipt(null)
+      void printBill().finally(() => {
+        if (!cancel) setReceipt(null)
+      })
     }, 50)
-    return () => window.clearTimeout(timer)
+    return () => {
+      cancel = true
+      window.clearTimeout(timer)
+    }
   }, [sheet, receipt, storeId])
 
   useEffect(() => {
@@ -269,7 +271,6 @@ export function GroceryPos({
       if (!existing) return [...current, { product, qty: round3(qty), extras }]
       return current.map((line) => (lineKey(line) === key ? { ...line, qty: round3(line.qty + qty) } : line))
     })
-    setPendingExtras([])
   }
 
   function addProduct(product: GroceryProduct) {
@@ -281,15 +282,7 @@ export function GroceryPos({
     if (groups.length > 0) {
       setModifierProduct(product)
       setModifierPick({})
-      setPendingExtras([])
       setSheet('modifiers')
-      return
-    }
-    if (asksQuantityOnAdd(product.unit)) {
-      setPendingExtras([])
-      setWeighProduct(product)
-      setWeighQty('1')
-      setSheet('weigh')
       return
     }
     addLine(product, 1, [])
@@ -737,33 +730,6 @@ export function GroceryPos({
       {sheet ? (
         <div className="g-sheet-wrap" role="presentation" onClick={() => { setSheet(null); setReceipt(null) }}>
           <section className="g-sheet" role="dialog" aria-modal="true" onClick={(event) => event.stopPropagation()}>
-            {sheet === 'weigh' && weighProduct ? (
-              <form
-                className="g-weigh"
-                onSubmit={(event) => {
-                  event.preventDefault()
-                  const qty = Number(weighQty)
-                  if (!Number.isFinite(qty) || qty <= 0) return
-                  addLine(weighProduct, qty, pendingExtras)
-                  setSheet(null)
-                }}
-              >
-                <header className="g-sheet-head">
-                  <h2>{weighProduct.name}</h2>
-                  <button type="button" className="grocery-close" onClick={() => setSheet(null)}>
-                    Close
-                  </button>
-                </header>
-                <label>
-                  Quantity ({weighProduct.unit})
-                  <input inputMode="decimal" value={weighQty} onChange={(event) => setWeighQty(event.target.value)} />
-                </label>
-                <button type="submit" className="g-pay">
-                  Add {money(lineSubtotal(weighProduct.price, Number(weighQty) || 0), symbol)}
-                </button>
-              </form>
-            ) : null}
-
             {sheet === 'modifiers' && modifierProduct && store ? (
               <form
                 onSubmit={(event) => {
@@ -779,13 +745,6 @@ export function GroceryPos({
                     if (picked) extras.push({ name: picked.name, price: picked.price })
                   }
                   setError('')
-                  if (asksQuantityOnAdd(modifierProduct.unit)) {
-                    setPendingExtras(extras)
-                    setWeighProduct(modifierProduct)
-                    setWeighQty('1')
-                    setSheet('weigh')
-                    return
-                  }
                   addLine(modifierProduct, 1, extras)
                   setSheet(null)
                 }}

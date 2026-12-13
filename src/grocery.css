@@ -2986,7 +2986,7 @@
   padding-top: 6px;
 }
 
-.g-done .customer-bill {
+.sale-print-host .customer-bill {
   display: none;
 }
 
@@ -2998,6 +2998,86 @@
   overflow: visible;
   pointer-events: none;
   transform: translateX(-120vw);
+}
+
+html.is-printing,
+html.is-printing body {
+  height: auto !important;
+  min-height: 0 !important;
+  overflow: visible !important;
+  background: #fff !important;
+  color: #111 !important;
+  color-scheme: light;
+}
+
+html.is-printing #mentura-portal-root,
+html.is-printing .sale-print-host {
+  display: none !important;
+}
+
+#mentura-print-sheet {
+  display: block;
+  width: 100%;
+  background: #fff;
+  color: #111;
+  color-scheme: light;
+}
+
+#mentura-print-sheet .customer-bill {
+  display: block !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  margin: 0;
+  border: 0;
+  box-shadow: none;
+  color: #111 !important;
+  background: #fff !important;
+  color-scheme: light;
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+
+#mentura-print-sheet .bill-table th {
+  background: #111 !important;
+  color: #fff !important;
+}
+
+#mentura-print-sheet .bill-logo {
+  display: block;
+  width: min(220px, 70%);
+  max-height: 72px;
+  margin: 0 auto 6px;
+  object-fit: contain;
+}
+
+html.is-printing .sale-print-host {
+  position: static !important;
+  transform: none !important;
+  left: auto !important;
+  top: auto !important;
+  width: 100% !important;
+  height: auto !important;
+  overflow: visible !important;
+  background: #fff !important;
+}
+
+html.is-printing .sale-print-host .customer-bill {
+  display: block !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  margin: 0;
+  border: 0;
+  box-shadow: none;
+  color: #111 !important;
+  background: #fff !important;
+  color-scheme: light;
+  print-color-adjust: exact;
+  -webkit-print-color-adjust: exact;
+}
+
+html.is-printing .sale-print-host .bill-table th {
+  background: #111 !important;
+  color: #fff !important;
 }
 
 @page {
@@ -3023,8 +3103,29 @@
     background: #fff !important;
   }
 
-  #mentura-portal-root {
+  #mentura-portal-root,
+  .sale-print-host {
     display: none !important;
+  }
+
+  #mentura-print-sheet,
+  #mentura-print-sheet .customer-bill {
+    display: block !important;
+    page: roll-80;
+    width: 100% !important;
+    max-width: 100% !important;
+    height: auto !important;
+    overflow: visible !important;
+    color: #111 !important;
+    background: #fff !important;
+    color-scheme: light;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
+  }
+
+  html[data-paper='58'] #mentura-print-sheet,
+  html[data-paper='58'] #mentura-print-sheet .customer-bill {
+    page: roll-58;
   }
 
   .sale-print-host {
@@ -3033,10 +3134,11 @@
     transform: none !important;
     left: auto !important;
     top: auto !important;
-    width: 80mm !important;
+    width: 100% !important;
     height: auto !important;
     overflow: visible !important;
-    background: #fff;
+    background: #fff !important;
+    color: #111 !important;
   }
 
   .sale-print-host .customer-bill {
@@ -3044,18 +3146,22 @@
     box-shadow: none;
     border: 0;
     margin: 0;
-    width: 80mm;
-    max-width: 80mm;
+    width: 100% !important;
+    max-width: 100% !important;
+    color: #111 !important;
+    background: #fff !important;
+    color-scheme: light;
+    print-color-adjust: exact;
+    -webkit-print-color-adjust: exact;
     padding-bottom: calc(var(--cut-feed, 0) * 1.15em);
+  }
+
+  .sale-print-host .bill-table th {
+    background: #111 !important;
+    color: #fff !important;
   }
 
   html[data-paper='58'] .sale-print-host {
     page: roll-58;
-    width: 58mm !important;
-  }
-
-  html[data-paper='58'] .sale-print-host .customer-bill {
-    width: 58mm;
-    max-width: 58mm;
   }
 }
