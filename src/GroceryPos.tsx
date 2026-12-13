@@ -8,7 +8,7 @@ import retailLogo from './assets/retail-logo.png'
 import textileLogo from './assets/textile-logo.png'
 import {
   completeGrocerySale,
-  isWeighed,
+  asksQuantityOnAdd,
   lineKey,
   linePrice,
   lineSubtotal,
@@ -281,7 +281,7 @@ export function GroceryPos({
       setSheet('modifiers')
       return
     }
-    if (isWeighed(product.unit)) {
+    if (asksQuantityOnAdd(product.unit)) {
       setPendingExtras([])
       setWeighProduct(product)
       setWeighQty('1')
@@ -775,7 +775,7 @@ export function GroceryPos({
                     if (picked) extras.push({ name: picked.name, price: picked.price })
                   }
                   setError('')
-                  if (isWeighed(modifierProduct.unit)) {
+                  if (asksQuantityOnAdd(modifierProduct.unit)) {
                     setPendingExtras(extras)
                     setWeighProduct(modifierProduct)
                     setWeighQty('1')

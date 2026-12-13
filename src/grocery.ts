@@ -146,6 +146,12 @@ export function isWeighed(unit: string): boolean {
   return qtyStep(unit) < 1
 }
 
+export function asksQuantityOnAdd(unit: string): boolean {
+  const normalized = unit.trim().toLowerCase()
+  if (['m', 'cm', 'yard'].includes(normalized)) return false
+  return isWeighed(unit)
+}
+
 const STARTERS: Record<ShopCategory, { color: string; groups: { category: string; items: [string, string, string][] }[] }> = {
   grocery: {
     color: '#2E7D32',
