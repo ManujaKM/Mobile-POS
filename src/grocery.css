@@ -2105,7 +2105,8 @@
 .ice-tabs,
 .ice-cart-bar,
 .ice-cart-close,
-.ice-more {
+.ice-more,
+.ice-more-scrim {
   display: none;
 }
 
@@ -2290,12 +2291,22 @@
     padding-bottom: calc(88px + env(safe-area-inset-bottom));
   }
 
+  .grocery-home .ice-more-scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 44;
+    border: 0;
+    padding: 0;
+    background: rgba(26, 26, 26, 0.35);
+  }
+
   .grocery-home .ice-tabs {
     position: fixed;
     left: 0;
     right: 0;
     bottom: 0;
-    z-index: 45;
+    z-index: 60;
     display: grid;
     grid-template-columns: repeat(5, 1fr);
     min-height: 64px;
@@ -2334,11 +2345,21 @@
     z-index: 50;
     display: grid;
     gap: 8px;
+    max-height: calc(100dvh - 96px - env(safe-area-inset-top) - env(safe-area-inset-bottom));
+    overflow: auto;
     padding: 12px;
     border-radius: 16px;
     background: #fff;
     border: 1px solid var(--line);
     box-shadow: 0 12px 32px rgba(42, 36, 31, 0.16);
+  }
+
+  .grocery-home .ice-more-back {
+    position: sticky;
+    top: 0;
+    z-index: 1;
+    background: #fff !important;
+    color: var(--brand-dark) !important;
   }
 
   .grocery-home .ice-more button {
@@ -2607,6 +2628,11 @@
   .grocery-home .pos-order {
     width: 380px;
   }
+}
+
+.bill-items-title {
+  margin: 0;
+  font-size: 0.95rem;
 }
 
 .bill-back {

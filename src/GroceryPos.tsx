@@ -221,6 +221,11 @@ export function GroceryPos({
   }, [docked, client, store, receipt])
 
   const itemCount = cart.reduce((sum, line) => sum + (line.qty > 0 ? 1 : 0), 0)
+
+  useEffect(() => {
+    if (sheet !== 'pay') return
+    setTendered(totals.total.toFixed(2))
+  }, [sheet, totals.total])
   const visible = useMemo(() => {
     const needle = query.trim().toLowerCase()
     return products.filter((product) => {
@@ -238,6 +243,18 @@ export function GroceryPos({
     document.documentElement.dataset.paper = loadPrinterSettings(storeId).paper
     loadDeskPromotions(client, storeId).then(setPromos).catch(() => setPromos([]))
   }, [client, storeId])
+
+  function openCheckout() {
+    setMethod('cash')
+    setError('')
+    setMobileCart(false)
+    setSheet('pay')
+    if (store) {
+      loadDeskCustomers(client, store.id)
+        .then(setCustomers)
+        .catch(() => setCustomers([]))
+    }
+  }
 
   function addLine(product: GroceryProduct, qty: number, extras: LineExtra[] = []) {
     if (qty <= 0) return
@@ -696,12 +713,7 @@ export function GroceryPos({
             type="button"
             className="pos-charge"
             disabled={cart.length === 0}
-            onClick={() => {
-              setTendered(totals.total.toFixed(2))
-              setMethod('cash')
-              setError('')
-              setSheet('pay')
-            }}
+            onClick={openCheckout}
           >
             {cart.length === 0 ? 'Add items to proceed' : `Charge ${money(totals.total, symbol)}`}
           </button>
@@ -710,19 +722,13 @@ export function GroceryPos({
       ) : null}
       </div>
 
-      <button type="button" className="ice-cart-bar" onClick={() => setMobileCart(true)}>
+      {cart.length > 0 && sheet !== 'pay' && sheet !== 'done' ? (
+        <button type="button" className="ice-cart-bar" onClick={openCheckout}>
           <span>{itemCount} {itemCount === 1 ? 'item' : 'items'}</span>
           <strong>{money(totals.total, symbol)}</strong>
-          <em>{cart.length === 0 ? 'Cart' : 'View cart'}</em>
+          <em>Checkout</em>
         </button>
-
-      {docked ? null : (
-      <button type="button" className="grocery-order" onClick={() => setSheet('cart')}>
-        <BagIcon />
-        {itemCount > 0 ? <span className="g-count">{itemCount}</span> : null}
-        View Order
-      </button>
-      )}
+      ) : null}
 
       {sheet ? (
         <div className="g-sheet-wrap" role="presentation" onClick={() => sheet !== 'done' && setSheet(null)}>
@@ -921,11 +927,13 @@ export function GroceryPos({
             {sheet === 'pay' ? (
               <>
                 <header className="g-sheet-head">
-                  <h2>Payment</h2>
-                  <button type="button" className="grocery-close" onClick={() => setSheet('cart')}>
+                  <h2>Checkout</h2>
+                  <button type="button" className="grocery-close" onClick={() => setSheet(null)}>
                     Back
                   </button>
                 </header>
+                <h3 className="bill-items-title">Bill items</h3>
+                {cart.length === 0 ? <p className="grocery-empty">No items on this bill.</p> : orderLines}
                 <p className="g-due">
                   Charge <strong>{money(totals.total, symbol)}</strong>
                 </p>
@@ -996,7 +1004,7 @@ export function GroceryPos({
               <>
                 <header className="g-sheet-head">
                   <h2>Held bills</h2>
-                  <button type="button" className="grocery-close" onClick={() => setSheet('cart')}>
+                  <button type="button" className="grocery-close" onClick={() => setSheet(cart.length > 0 ? 'pay' : null)}>
                     Back
                   </button>
                 </header>
@@ -1011,7 +1019,7 @@ export function GroceryPos({
                           const next = held.filter((row) => row.id !== bill.id)
                           setHeld(next)
                           writeHeld(category, next)
-                          setSheet('cart')
+                          setSheet('pay')
                         }}
                       >
                         <strong>{bill.cart.length} items</strong>

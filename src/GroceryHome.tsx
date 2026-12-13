@@ -157,6 +157,15 @@ export function GroceryHome({
     document.querySelector('.grocery-home')?.setAttribute('data-theme', loadShopSettings(store.id).darkMode ? 'dark' : 'light')
   }, [store])
 
+  useEffect(() => {
+    if (!moreOpen) return
+    function onKey(event: KeyboardEvent) {
+      if (event.key === 'Escape') setMoreOpen(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [moreOpen])
+
   function open(next: Section) {
     setMoreOpen(false)
     setSection(next)
@@ -207,7 +216,13 @@ export function GroceryHome({
           <span className="ice-avatar" title={accountName || 'Cashier'}>
             {(accountName || sectionLabel).slice(0, 1).toUpperCase()}
           </span>
-          <button type="button" className="ice-menu" aria-label="Open menu" onClick={() => setMoreOpen(true)}>
+          <button
+            type="button"
+            className="ice-menu"
+            aria-label={moreOpen ? 'Close menu' : 'Open menu'}
+            aria-expanded={moreOpen}
+            onClick={() => setMoreOpen((open) => !open)}
+          >
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path fill="currentColor" d="M4 7h16v2H4V7zm0 4h16v2H4v-2zm0 4h16v2H4v-2z" />
             </svg>
@@ -289,7 +304,10 @@ export function GroceryHome({
           </button>
         </nav>
       {moreOpen ? (
-        <div className="ice-more" role="dialog" aria-label="More sections">
+        <>
+        <button type="button" className="ice-more-scrim" aria-label="Back" onClick={() => setMoreOpen(false)} />
+        <div className="ice-more" role="dialog" aria-modal="true" aria-label="More sections">
+          <button type="button" className="ice-more-back" onClick={() => setMoreOpen(false)}>Back</button>
           <button type="button" onClick={() => open('inventory')}>Inventory</button>
           {shopFlags(category).kitchen ? <button type="button" onClick={() => open('kitchen')}>Kitchen</button> : null}
           {shopFlags(category).tables ? <button type="button" onClick={() => open('tables')}>Tables</button> : null}
@@ -306,6 +324,7 @@ export function GroceryHome({
           <button type="button" onClick={() => open('contact')}>Contact Us</button>
           <button type="button" className="ice-more-out" onClick={onSignOut}>Sign out</button>
         </div>
+        </>
       ) : null}
     </div>
   )
