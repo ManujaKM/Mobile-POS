@@ -1,4 +1,6 @@
-import type { SupabaseClient } from '@supabase/supabase-js'
+import { createClient, type SupabaseClient } from '@supabase/supabase-js'
+
+import { readConfig } from './config'
 
 type Row = Record<string, unknown>
 type Tables = Record<string, Row[]>
@@ -253,6 +255,90 @@ const localClient = {
   },
 }
 
+const CLOUD_URL = 'https://rtkckuwvbhecygzehbqx.supabase.co'
+const SYNCED_KEY = 'mentura-local-pos-synced'
+
+const CLOUD_TABLES: { table: string; columns: string[] }[] = [
+  { table: 'stores', columns: ['id', 'owner_id', 'category', 'name', 'currency_symbol', 'tax_rate', 'timezone', 'address', 'phone', 'created_at', 'updated_at'] },
+  { table: 'categories', columns: ['id', 'store_id', 'local_id', 'name', 'color', 'icon', 'created_at', 'updated_at'] },
+  { table: 'products', columns: ['id', 'store_id', 'local_id', 'name', 'barcode', 'category_local_id', 'price', 'cost_price', 'stock_qty', 'reorder_point', 'reorder_qty', 'unit', 'is_active', 'created_at', 'updated_at'] },
+  { table: 'customers', columns: ['id', 'store_id', 'local_id', 'name', 'phone', 'email', 'total_spent', 'credit_balance', 'credit_limit', 'is_active', 'created_at', 'updated_at'] },
+  { table: 'suppliers', columns: ['id', 'store_id', 'local_id', 'name', 'contact_person', 'phone', 'email', 'address', 'payment_terms', 'lead_time_days', 'is_active', 'created_at', 'updated_at'] },
+  { table: 'purchase_orders', columns: ['id', 'store_id', 'po_number', 'supplier_local_id', 'status', 'items', 'total_amount', 'expected_date', 'created_at', 'updated_at'] },
+  { table: 'grn_records', columns: ['id', 'store_id', 'grn_number', 'supplier_local_id', 'po_id', 'items', 'total_cost', 'notes', 'received_at', 'created_at'] },
+  { table: 'purchase_returns', columns: ['id', 'store_id', 'return_number', 'grn_id', 'supplier_local_id', 'items', 'total_amount', 'reason', 'created_at'] },
+  { table: 'product_batches', columns: ['id', 'store_id', 'product_local_id', 'batch_number', 'qty', 'cost_price', 'expiry_date', 'status', 'received_at', 'created_at'] },
+  { table: 'orders', columns: ['id', 'store_id', 'local_id', 'subtotal', 'discount_amount', 'total', 'tax_amount', 'payment_method', 'cash_amount', 'card_amount', 'upi_amount', 'status', 'refunded_amount', 'is_credit_sale', 'credit_customer_id', 'customer_local_id', 'order_type', 'table_label', 'service_charge', 'cover_charge', 'prescription_no', 'completed_at', 'created_at'] },
+  { table: 'order_items', columns: ['id', 'order_id', 'product_id', 'product_name', 'quantity', 'unit_price', 'discount_amount', 'is_price_overridden', 'subtotal', 'created_at'] },
+  { table: 'refunds', columns: ['id', 'store_id', 'order_local_id', 'refund_number', 'items', 'total_amount', 'reason', 'payment_method', 'created_at'] },
+  { table: 'void_logs', columns: ['id', 'store_id', 'local_id', 'order_local_id', 'product_local_id', 'product_name', 'quantity', 'unit_price', 'reason', 'type', 'cashier_name', 'voided_at', 'created_at'] },
+  { table: 'promotions', columns: ['id', 'store_id', 'name', 'type', 'conditions', 'reward', 'start_date', 'end_date', 'start_time', 'end_time', 'is_active', 'promo_code', 'usage_count', 'min_order_amount', 'product_ids', 'category_ids', 'created_at'] },
+  { table: 'shifts', columns: ['id', 'store_id', 'cashier_name', 'opening_cash', 'expected_cash', 'actual_cash', 'variance', 'status', 'opened_at', 'closed_at', 'created_at'] },
+  { table: 'cash_operations', columns: ['id', 'store_id', 'shift_id', 'type', 'amount', 'reason', 'created_at'] },
+  { table: 'stock_movements', columns: ['id', 'store_id', 'local_id', 'product_local_id', 'type', 'quantity', 'note', 'created_at'] },
+  { table: 'stock_takes', columns: ['id', 'store_id', 'stock_take_number', 'status', 'notes', 'created_at', 'completed_at'] },
+  { table: 'stock_take_items', columns: ['id', 'stock_take_id', 'store_id', 'product_local_id', 'system_qty', 'expected_qty', 'counted_qty', 'created_at'] },
+  { table: 'credit_payments', columns: ['id', 'store_id', 'local_id', 'customer_local_id', 'amount', 'payment_method', 'note', 'created_at'] },
+]
+
+const DATE_FIELDS = new Set([
+  'created_at',
+  'updated_at',
+  'completed_at',
+  'received_at',
+  'voided_at',
+  'opened_at',
+  'closed_at',
+  'start_date',
+  'end_date',
+  'expected_date',
+  'expiry_date',
+])
+
+let cloud: SupabaseClient | null = null
+let syncing: Promise<void> | null = null
+
 export function getClient(): SupabaseClient {
-  return localClient as unknown as SupabaseClient
+  const config = readConfig()
+  const url = config?.url.replace(/\/$/, '')
+  if (!config || url !== CLOUD_URL) return localClient as unknown as SupabaseClient
+  cloud ??= createClient(config.url, config.anonKey, {
+    auth: { persistSession: false, autoRefreshToken: false, detectSessionInUrl: false },
+  })
+  return cloud
+}
+
+function cloudRow(row: Row, columns: string[]): Row | null {
+  if (typeof row.id !== 'string' || !row.id) return null
+  const next: Row = {}
+  for (const column of columns) {
+    if (!(column in row)) continue
+    const value = row[column]
+    next[column] = value === '' && DATE_FIELDS.has(column) ? null : value
+  }
+  if (!next.id) return null
+  return next
+}
+
+async function uploadLocalPos(client: SupabaseClient): Promise<void> {
+  if (localStorage.getItem(SYNCED_KEY) === '1') return
+  const tables = readTables()
+  for (const { table, columns } of CLOUD_TABLES) {
+    const rows = (tables[table] ?? []).map((row) => cloudRow(row, columns)).filter((row): row is Row => row != null)
+    for (let index = 0; index < rows.length; index += 100) {
+      const chunk = rows.slice(index, index + 100)
+      const { error } = await client.from(table).upsert(chunk, { onConflict: 'id' })
+      if (error) throw new Error(error.message)
+    }
+  }
+  localStorage.setItem(SYNCED_KEY, '1')
+}
+
+export function syncLocalPos(client: SupabaseClient): Promise<void> {
+  if (client === (localClient as unknown as SupabaseClient)) return Promise.resolve()
+  syncing ??= uploadLocalPos(client).catch((error: unknown) => {
+    syncing = null
+    throw error
+  })
+  return syncing
 }

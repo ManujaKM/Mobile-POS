@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import logoUrl from './assets/logo.png'
 import { signInShop, type ShopSession } from './accounts'
+import { syncLocalPos } from './client'
 import { createGroceryShop, shopTitle } from './grocery'
 import { writeRememberedStore } from './prefs'
 import './grocery.css'
@@ -30,6 +31,11 @@ export function ShopSignIn({
     setBusy(true)
     setError('')
     try {
+      try {
+        await syncLocalPos(client)
+      } catch {
+        // The local bills stay on this device and upload on the next visit.
+      }
       const storeId = await createGroceryShop(client, shopTitle(account.category), account.category)
       localStorage.setItem(STORE_PICK, storeId)
       writeRememberedStore(storeId, true)

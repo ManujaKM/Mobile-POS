@@ -233,10 +233,8 @@ async function insertGroceryShop(client: SupabaseClient, name: string, category:
     return match.id
   }
 
-  const { data: userData, error: userError } = await client.auth.getUser()
-  if (userError) throw new Error(userError.message)
-  const ownerId = userData.user?.id
-  if (!ownerId) throw new Error('Sign in before creating the shop')
+  const { data: userData } = await client.auth.getUser()
+  const ownerId = userData.user?.id || 'local-till'
 
   const { data: store, error: storeError } = await client
     .from('stores')

@@ -11,6 +11,7 @@ import {
   type PeriodSummary,
   type VoidRow,
 } from './data'
+import { syncLocalPos } from './client'
 import { CategoryPickLogos, GroceryPos } from './GroceryPos'
 import { InventoryPane } from './InventoryPane'
 import { KitchenPane, ModifierSheet, PrescriptionsPane, RecipeSheet, TablesPane } from './ShopPanes'
@@ -135,8 +136,11 @@ export function GroceryHome({
 
   useEffect(() => {
     let active = true
-    loadGroceryStores(client)
+    syncLocalPos(client)
+      .catch(() => undefined)
+      .then(() => (active ? loadGroceryStores(client) : null))
       .then((rows) => {
+        if (!rows) return
         if (!active) return
         const saved = localStorage.getItem(STORE_PICK) || readRememberedStore(true)
         const mine = storesForCategory(rows, category)
