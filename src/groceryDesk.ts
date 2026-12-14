@@ -164,7 +164,7 @@ export async function saveDeskProduct(
     reorderPoint: number
     unit: string
   },
-): Promise<void> {
+): Promise<string> {
   const now = new Date().toISOString()
   const row = {
     name: input.name.trim(),
@@ -181,15 +181,17 @@ export async function saveDeskProduct(
   if (input.id) {
     const { error } = await client.from('products').update(row).eq('id', input.id).eq('store_id', storeId)
     if (error) throw new Error(error.message)
-    return
+    return input.id
   }
+  const id = crypto.randomUUID()
   const { error } = await client.from('products').insert({
     ...row,
-    id: crypto.randomUUID(),
+    id,
     store_id: storeId,
     local_id: crypto.randomUUID(),
   })
   if (error) throw new Error(error.message)
+  return id
 }
 
 export async function setProductActive(client: SupabaseClient, storeId: string, id: string, active: boolean): Promise<void> {

@@ -34,6 +34,7 @@ import {
 import { loadPeriodSummary } from './data'
 import { CustomerBill, loadBill, loadStoreLogo, saleBill, type BillCopy, type BillLayout } from './bill'
 import { printBill } from './printBill'
+import { productPhoto } from './productPhotos'
 import { IceScan } from './IceScan'
 import { loadDeskCustomers, loadDeskPromotions, loadOpenShift, openDeskShift, recordCashMove, type DeskCustomer, type DeskPromotion, type DeskShift } from './groceryDesk'
 import {
@@ -593,6 +594,7 @@ export function GroceryPos({
           const floor = Math.max(product.reorderPoint, till.lowStockThreshold)
           const low = !out && floor > 0 && product.stockQty <= floor
           const pickedQty = cart.filter((line) => line.product.id === product.id).reduce((sum, line) => sum + line.qty, 0)
+          const photo = productPhoto(product.id, product.name)
           return (
             <button
               key={product.id}
@@ -601,7 +603,7 @@ export function GroceryPos({
               onClick={() => addProduct(product)}
             >
               <span className="g-art">
-                <BagIcon />
+                {photo ? <img src={photo} alt="" /> : <BagIcon />}
                 {low ? (
                   <span className="g-badge">
                     {flags.minStock ? 'Restock' : 'Low'}: {qtyLabel(product.stockQty)} {product.unit}

@@ -69,6 +69,7 @@ import {
   type BillLayout,
 } from './bill'
 import { printBill } from './printBill'
+import { productPhoto, readProductPhoto, saveProductPhoto } from './productPhotos'
 import { PrinterPicker } from './PrinterPicker'
 import { readRememberedStore, writeRememberedStore } from './prefs'
 import { formatWhen, periodWindow, todayYmd } from './time'
@@ -853,14 +854,19 @@ function ProductsPane({
               </div>
             ) : (
               <div className="products-grid">
-                {visible.map((product) => (
+                {visible.map((product) => {
+                  const photo = productPhoto(product.id, product.name)
+                  return (
                   <button key={product.id} type="button" className="products-card" onClick={() => setEditing(product)}>
-                    <span className="products-art" aria-hidden="true">👜</span>
+                    <span className="products-art" aria-hidden="true">
+                      {photo ? <img src={photo} alt="" /> : '👜'}
+                    </span>
                     <strong>{product.name}</strong>
                     <span className="products-price">{money(product.price, symbol)}</span>
                     <span className="products-stock">Stock: {product.stockQty} {product.unit}</span>
                   </button>
-                ))}
+                  )
+                })}
               </div>
             )}
           </div>
@@ -918,7 +924,8 @@ function ProductsPane({
           product={editing === 'new' ? null : editing}
           onClose={() => setEditing(null)}
           onSave={async (input) => {
-            await saveDeskProduct(client, store.id, input)
+            const id = await saveDeskProduct(client, store.id, input)
+            if (input.photo !== undefined) saveProductPhoto(id, input.photo)
             if (editing !== 'new') {
               /* keep id */
             }
@@ -1091,6 +1098,7 @@ function ProductForm({
     stockQty: number
     reorderPoint: number
     unit: string
+    photo?: string
   }) => Promise<void>
   onHide?: () => Promise<void>
   onStock?: (qty: number) => Promise<void>
@@ -1105,8 +1113,10 @@ function ProductForm({
   const [stock, setStock] = useState(String(product?.stockQty ?? '20'))
   const [reorder, setReorder] = useState(String(product?.reorderPoint ?? '0'))
   const [unit, setUnit] = useState(product?.unit ?? 'piece')
+  const [photo, setPhoto] = useState<string | undefined>(undefined)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const currentPhoto = photo !== undefined ? photo : product ? productPhoto(product.id, product.name) ?? '' : ''
 
   return (
     <div className="g-sheet-wrap" role="presentation" onClick={onClose}>
@@ -1126,6 +1136,7 @@ function ProductForm({
             stockQty: Number(stock) || 0,
             reorderPoint: Number(reorder) || 0,
             unit,
+            photo,
           })
             .catch((err: unknown) => {
               setError(err instanceof Error ? err.message : 'Could not save the product')
@@ -1137,6 +1148,36 @@ function ProductForm({
           <h2>{product ? product.name : 'New product'}</h2>
           <button type="button" className="grocery-close" onClick={onClose}>Close</button>
         </header>
+        <div className="product-photo-field">
+          <span>Photo</span>
+          {currentPhoto ? <img src={currentPhoto} alt="" /> : <span className="products-art" aria-hidden="true">👜</span>}
+          <label className="settings-outline">
+            {currentPhoto ? 'Change photo' : 'Add photo'}
+            <input
+              type="file"
+              accept="image/*"
+              hidden
+              onChange={(event) => {
+                const file = event.target.files?.[0]
+                event.target.value = ''
+                if (!file) return
+                setBusy(true)
+                readProductPhoto(file)
+                  .then((dataUrl) => {
+                    setPhoto(dataUrl)
+                    setError('')
+                  })
+                  .catch((err: unknown) => setError(err instanceof Error ? err.message : 'Could not read the photo'))
+                  .finally(() => setBusy(false))
+              }}
+            />
+          </label>
+          {currentPhoto ? (
+            <button type="button" className="grocery-link" onClick={() => setPhoto('')}>
+              Remove photo
+            </button>
+          ) : null}
+        </div>
         <label>Name<input value={name} required onChange={(event) => setName(event.target.value)} /></label>
         <label>Barcode<input value={barcode} onChange={(event) => setBarcode(event.target.value)} /></label>
         <label>

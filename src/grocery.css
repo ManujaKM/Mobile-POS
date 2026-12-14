@@ -1282,6 +1282,42 @@
   border-radius: 10px;
   background: var(--brand-soft);
   font-size: 1.8rem;
+  overflow: hidden;
+}
+
+.product-photo-field {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+  font-weight: 700;
+  font-size: 0.92rem;
+}
+
+.product-photo-field img,
+.product-photo-field .products-art {
+  width: 96px;
+  height: 96px;
+}
+
+.product-photo-field .settings-outline {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  margin-top: 0;
+  cursor: pointer;
+}
+
+.products-art img,
+.g-art img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.g-art img {
+  position: absolute;
+  inset: 0;
 }
 
 .products-price {
