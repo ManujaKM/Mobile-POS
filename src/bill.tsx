@@ -7,6 +7,7 @@ import {
   type GroceryStore,
   type PayMethod,
 } from './grocery'
+import { saveShopDocument } from './cloudShop'
 
 export const BILL_STYLES = [
   { id: 'classic', label: 'Classic', detail: 'Centered shop bill with solid rules' },
@@ -119,6 +120,7 @@ export function loadBill(storeId: string): BillLayout {
 
 export function saveBill(storeId: string, layout: BillLayout) {
   localStorage.setItem(billKey(storeId), JSON.stringify(layout))
+  saveShopDocument(storeId, 'bill', layout)
 }
 
 function logoKey(storeId: string) {
@@ -132,6 +134,7 @@ export function loadStoreLogo(storeId: string): string {
 export function saveStoreLogo(storeId: string, dataUrl: string) {
   if (dataUrl) localStorage.setItem(logoKey(storeId), dataUrl)
   else localStorage.removeItem(logoKey(storeId))
+  saveShopDocument(storeId, 'logo', dataUrl)
 }
 
 export function readLogoFile(file: File): Promise<string> {

@@ -44,6 +44,7 @@ import screws from './assets/products/screws.jpg'
 import whitePaint from './assets/products/white-paint.jpg'
 import brush from './assets/products/brush.jpg'
 import cement from './assets/products/cement.jpg'
+import { saveCloudPhoto } from './cloudShop'
 
 const PHOTOS: Record<string, string> = {
   bananas,
@@ -114,6 +115,7 @@ export function saveProductPhoto(id: string, photo: string) {
   try {
     if (photo) localStorage.setItem(photoKey(id), photo)
     else localStorage.setItem(photoKey(id), '')
+    saveCloudPhoto(id, photo)
   } catch {
     throw new Error('This photo is too large to save on this device')
   }

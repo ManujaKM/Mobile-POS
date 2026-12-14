@@ -11,6 +11,7 @@ import {
   type PeriodSummary,
   type VoidRow,
 } from './data'
+import { hydrateShopCloud, saveShopDocument } from './cloudShop'
 import { syncLocalPos } from './client'
 import { CategoryPickLogos, GroceryPos } from './GroceryPos'
 import { InventoryPane } from './InventoryPane'
@@ -139,12 +140,14 @@ export function GroceryHome({
     syncLocalPos(client)
       .catch(() => undefined)
       .then(() => (active ? loadGroceryStores(client) : null))
-      .then((rows) => {
+      .then(async (rows) => {
         if (!rows) return
         if (!active) return
         const saved = localStorage.getItem(STORE_PICK) || readRememberedStore(true)
         const mine = storesForCategory(rows, category)
         const chosen = mine.find((row) => row.id === saved) ?? mine[0] ?? null
+        if (chosen) await hydrateShopCloud(chosen.id, category)
+        if (!active) return
         setStore(chosen)
         if (chosen) {
           localStorage.setItem(STORE_PICK, chosen.id)
@@ -2525,6 +2528,7 @@ function SettingsPane({
     }
     if (editing === 'tagline') {
       localStorage.setItem(`mentura-tagline-${store.id}`, draft.trim())
+      saveShopDocument(store.id, 'tagline', draft.trim())
       setTagline(draft.trim())
       setEditing(null)
       setSaved('Tagline saved on this till')

@@ -54,6 +54,7 @@ import {
   type KitchenTicket,
   type TillSettings,
 } from './shopExtras'
+import { saveHeldBills } from './cloudShop'
 import { readRememberedStore, writeRememberedStore } from './prefs'
 import { periodWindow } from './time'
 import './grocery.css'
@@ -467,11 +468,11 @@ export function GroceryPos({
   )
 
   function holdBill() {
-    if (cart.length === 0) return
+    if (!store || cart.length === 0) return
     const bill: HeldBill = { id: crypto.randomUUID(), at: new Date().toISOString(), cart, discount }
     const next = [bill, ...held].slice(0, 12)
     setHeld(next)
-    writeHeld(category, next)
+    writeHeld(store.id, category, next)
     setCart([])
     setDiscount('0')
     setTicket(ticketStamp())
@@ -855,7 +856,7 @@ export function GroceryPos({
                         }
                         const next = [bill, ...held].slice(0, 12)
                         setHeld(next)
-                        writeHeld(category, next)
+                        writeHeld(store.id, category, next)
                         setCart([])
                         setDiscount('0')
                         setSheet(null)
@@ -983,7 +984,7 @@ export function GroceryPos({
                           setDiscount(bill.discount)
                           const next = held.filter((row) => row.id !== bill.id)
                           setHeld(next)
-                          writeHeld(category, next)
+                          writeHeld(store.id, category, next)
                           setSheet('pay')
                         }}
                       >
@@ -1137,8 +1138,9 @@ function readHeld(category: ShopCategory): HeldBill[] {
   }
 }
 
-function writeHeld(category: ShopCategory, bills: HeldBill[]) {
+function writeHeld(storeId: string, category: ShopCategory, bills: HeldBill[]) {
   localStorage.setItem(heldKey(category), JSON.stringify(bills))
+  saveHeldBills(storeId, category, bills)
 }
 
 function BagIcon() {

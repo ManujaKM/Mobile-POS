@@ -1,3 +1,4 @@
+import { saveShopDocument } from './cloudShop'
 import type { ShopCategory } from './grocery'
 
 export function shopFlags(category: ShopCategory) {
@@ -56,6 +57,7 @@ export function loadTillSettings(storeId: string): TillSettings {
 
 export function saveTillSettings(storeId: string, settings: TillSettings) {
   localStorage.setItem(tillKey(storeId), JSON.stringify(settings))
+  saveShopDocument(storeId, 'till', settings)
 }
 
 export type PrinterSettings = {
@@ -123,6 +125,7 @@ export function loadPrinterSettings(storeId: string): PrinterSettings {
 
 export function savePrinterSettings(storeId: string, settings: PrinterSettings) {
   localStorage.setItem(printerKey(storeId), JSON.stringify(settings))
+  saveShopDocument(storeId, 'printer', settings)
   document.documentElement.dataset.paper = settings.paper
   document.documentElement.style.setProperty('--cut-feed', String(settings.cutFeed))
 }
@@ -176,6 +179,7 @@ export function loadShopSettings(storeId: string): ShopSettings {
 
 export function saveShopSettings(storeId: string, settings: ShopSettings) {
   localStorage.setItem(shopKey(storeId), JSON.stringify(settings))
+  saveShopDocument(storeId, 'settings', settings)
   document.querySelector('.grocery-home')?.setAttribute('data-theme', settings.darkMode ? 'dark' : 'light')
 }
 
@@ -219,6 +223,7 @@ export function loadStaff(storeId: string): StaffMember[] {
 
 export function saveStaff(storeId: string, members: StaffMember[]) {
   localStorage.setItem(`mentura-staff-${storeId}`, JSON.stringify(members))
+  saveShopDocument(storeId, 'staff', members)
 }
 
 export function playScanBeep() {
@@ -249,6 +254,7 @@ export function loadModifiers(storeId: string): ModifierGroup[] {
 
 export function saveModifiers(storeId: string, groups: ModifierGroup[]) {
   localStorage.setItem(`mentura-modifiers-${storeId}`, JSON.stringify(groups))
+  saveShopDocument(storeId, 'modifiers', groups)
 }
 
 export function modifiersFor(storeId: string, productId: string): ModifierGroup[] {
@@ -268,6 +274,7 @@ export function loadTables(storeId: string): DiningTable[] {
 
 export function saveTables(storeId: string, tables: DiningTable[]) {
   localStorage.setItem(`mentura-tables-${storeId}`, JSON.stringify(tables))
+  saveShopDocument(storeId, 'tables', tables)
 }
 
 export type RecipeLine = { productId: string; qty: number }
@@ -279,6 +286,7 @@ export function loadRecipes(storeId: string): Recipe[] {
 
 export function saveRecipes(storeId: string, recipes: Recipe[]) {
   localStorage.setItem(`mentura-recipes-${storeId}`, JSON.stringify(recipes))
+  saveShopDocument(storeId, 'recipes', recipes)
 }
 
 export type Prescription = {
@@ -298,6 +306,7 @@ export function loadPrescriptions(storeId: string): Prescription[] {
 
 export function savePrescriptions(storeId: string, rows: Prescription[]) {
   localStorage.setItem(`mentura-rx-${storeId}`, JSON.stringify(rows))
+  saveShopDocument(storeId, 'prescriptions', rows)
 }
 
 export type KitchenTicket = {
@@ -316,6 +325,7 @@ export function loadTickets(storeId: string): KitchenTicket[] {
 
 export function saveTickets(storeId: string, tickets: KitchenTicket[]) {
   localStorage.setItem(`mentura-kot-${storeId}`, JSON.stringify(tickets))
+  saveShopDocument(storeId, 'tickets', tickets)
 }
 
 export function earnPoints(total: number, settings: TillSettings): number {
@@ -343,6 +353,7 @@ export function addLoyaltyPoints(storeId: string, customerLocalId: string, delta
   const book = readBook(storeId)
   book[customerLocalId] = Math.max(0, (book[customerLocalId] ?? 0) + delta)
   localStorage.setItem(`mentura-points-${storeId}`, JSON.stringify(book))
+  saveShopDocument(storeId, 'points', book)
 }
 
 function readBook(storeId: string): PointBook {
