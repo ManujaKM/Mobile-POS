@@ -395,6 +395,10 @@ export function GroceryPos({
       })
       setReceipt(printer.enabled && printer.autoPrint ? { stockWarning: sale.stockWarning, layout: loadBill(store.id), copy } : null)
       if (sale.stockWarning) setError(`Sale saved. Stock did not update: ${sale.stockWarning}`)
+      if (paidMethod === 'credit') {
+        const nextCustomers = await loadDeskCustomers(client, store.id)
+        setCustomers(nextCustomers)
+      }
       setMobileCart(false)
       setCart([])
       setDiscount('0')
@@ -441,6 +445,11 @@ export function GroceryPos({
   }
 
   const cashShort = method === 'cash' && (Number(tendered) || 0) + 0.009 < totals.total
+  const creditCustomer = customers.find((row) => row.localId === customerId) ?? null
+  const creditLeft = creditCustomer && creditCustomer.creditLimit > 0
+    ? Math.max(0, creditCustomer.creditLimit - creditCustomer.creditBalance)
+    : null
+  const creditOver = method === 'credit' && creditLeft != null && totals.total > creditLeft + 0.009
   const logoUrl = CategoryPickLogos[category]
   const categoryLabel = SHOP_CATEGORIES.find((item) => item.id === category)?.label ?? 'Grocery'
 
@@ -905,7 +914,17 @@ export function GroceryPos({
                 </p>
                 <div className="g-methods wrap">
                   {(['cash', 'card', 'upi', 'credit'] as PayMethod[]).map((item) => (
-                    <button key={item} type="button" className={item === method ? 'on' : ''} onClick={() => setMethod(item)}>
+                    <button
+                      key={item}
+                      type="button"
+                      className={item === method ? 'on' : ''}
+                      onClick={() => {
+                        setMethod(item)
+                        if (item === 'credit') {
+                          loadDeskCustomers(client, store.id).then(setCustomers).catch(() => setCustomers([]))
+                        }
+                      }}
+                    >
                       {item === 'upi' ? (category === 'icecream' ? 'Transfer' : 'UPI') : item[0].toUpperCase() + item.slice(1)}
                     </button>
                   ))}
@@ -917,6 +936,7 @@ export function GroceryPos({
                     {customers.map((customer) => (
                       <option key={customer.localId} value={customer.localId}>
                         {customer.name}
+                        {customer.creditLimit > 0 ? ` (${money(Math.max(0, customer.creditLimit - customer.creditBalance), symbol)} left)` : ''}
                       </option>
                     ))}
                   </select>
@@ -945,6 +965,15 @@ export function GroceryPos({
                     </button>
                   </label>
                 ) : null}
+                {method === 'credit' && creditCustomer && creditCustomer.creditLimit > 0 ? (
+                  <p className={creditOver ? 'g-error' : 'g-ok'}>
+                    {creditOver
+                      ? creditLeft != null && creditLeft <= 0
+                        ? `${creditCustomer.name} has reached the credit limit of ${money(creditCustomer.creditLimit, symbol)}.`
+                        : `This sale is over the credit limit. ${money(creditLeft ?? 0, symbol)} is still available.`
+                      : `${money(creditLeft ?? 0, symbol)} left of the ${money(creditCustomer.creditLimit, symbol)} credit limit.`}
+                  </p>
+                ) : null}
                 {method === 'cash' ? (
                   <label>
                     Cash received
@@ -958,7 +987,7 @@ export function GroceryPos({
                 <button
                   type="button"
                   className="g-pay"
-                  disabled={busy || cart.length === 0 || cashShort || (method === 'credit' && !customerId)}
+                  disabled={busy || cart.length === 0 || cashShort || creditOver || (method === 'credit' && !customerId)}
                   onClick={() => void pay()}
                 >
                   {busy ? 'Saving…' : 'Complete sale'}

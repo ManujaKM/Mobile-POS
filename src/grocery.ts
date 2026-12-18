@@ -401,6 +401,9 @@ export async function completeGrocerySale(
     if (paid + 0.009 < totals.total) throw new Error('Cash received is less than the total')
   }
   if (method === 'credit' && !customerLocalId) throw new Error('Choose a customer for a credit sale')
+  if (method === 'credit' && customerLocalId) {
+    await assertWithinCreditLimit(client, storeId, customerLocalId, totals.total)
+  }
 
   const orderNumber = await nextBill(client, storeId)
   const orderId = uuidv5(orderNumber, storeId)
@@ -490,6 +493,30 @@ async function nextBill(client: SupabaseClient, storeId: string): Promise<string
   crypto.getRandomValues(bytes)
   const suffix = Array.from(bytes, (byte) => byte.toString(16).padStart(2, '0')).join('').toUpperCase()
   return `${prefix}-${max + 1}-${suffix}`
+}
+
+async function assertWithinCreditLimit(
+  client: SupabaseClient,
+  storeId: string,
+  customerLocalId: string,
+  total: number,
+) {
+  const { data, error } = await client
+    .from('customers')
+    .select('name, credit_balance, credit_limit')
+    .eq('store_id', storeId)
+    .eq('local_id', customerLocalId)
+    .maybeSingle()
+  if (error) throw new Error(error.message)
+  if (!data) throw new Error('Choose a customer for a credit sale')
+  const limit = asNumber(data.credit_limit)
+  if (limit <= 0) return
+  const balance = asNumber(data.credit_balance)
+  if (round2(balance + total) <= limit + 0.009) return
+  const left = round2(Math.max(0, limit - balance))
+  const name = String(data.name || 'This customer')
+  if (left <= 0) throw new Error(`${name} has reached the credit limit. Collect a payment before another credit sale.`)
+  throw new Error(`${name} can take ${left.toFixed(2)} more on credit. This sale would go over the limit.`)
 }
 
 async function addCustomerSale(

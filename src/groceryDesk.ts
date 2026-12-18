@@ -227,6 +227,7 @@ export async function adjustDeskStock(
   nextQty: number,
   note: string,
 ): Promise<void> {
+  if (!Number.isFinite(nextQty)) throw new Error('Enter a number, such as 25')
   const next = round3(nextQty)
   const { error } = await client
     .from('products')
@@ -893,6 +894,7 @@ export async function applyStockMove(
   qty: number,
   note: string,
 ): Promise<void> {
+  if (!Number.isFinite(qty)) throw new Error('Enter a number, such as 25')
   const amount = round3(Math.abs(qty))
   if (kind !== 'adjustment' && amount <= 0) throw new Error('Enter a quantity greater than zero')
   const next =
@@ -901,6 +903,7 @@ export async function applyStockMove(
       : kind === 'damage'
         ? round3(Math.max(0, product.stockQty - amount))
         : round3(Math.max(0, qty))
+  if (!Number.isFinite(next)) throw new Error('Enter a number, such as 25')
   const delta = round3(next - product.stockQty)
   const { error } = await client
     .from('products')

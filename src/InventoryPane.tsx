@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { type GroceryStore } from './grocery'
-import { qty } from './format'
+import { parseQty, qty } from './format'
 import {
   COVER_DAYS,
   applyStockMove,
@@ -163,7 +163,18 @@ export function InventoryPane({
             className="desk-form"
             onSubmit={(event) => {
               event.preventDefault()
-              const lines = products.map((product) => ({ product, counted: Number(counts[product.id]) || 0 }))
+              let lines: { product: DeskProduct; counted: number }[]
+              try {
+                lines = products.map((product) => {
+                  const raw = (counts[product.id] ?? '').trim()
+                  const counted = raw ? parseQty(raw) : 0
+                  if (counted == null) throw new Error(`Enter a number for ${product.name}, such as 25`)
+                  return { product, counted }
+                })
+              } catch (err: unknown) {
+                setError(err instanceof Error ? err.message : 'Enter counts as numbers')
+                return
+              }
               completeStockTake(client, store.id, lines)
                 .then(() => {
                   setSaved('Stock take saved')
@@ -353,7 +364,12 @@ function MoveSheet({
         onClick={(event) => event.stopPropagation()}
         onSubmit={(event) => {
           event.preventDefault()
-          onSave(Number(qty), note).catch((err: unknown) => setError(err instanceof Error ? err.message : 'Could not update stock'))
+          const amount = parseQty(qty)
+          if (amount == null) {
+            setError('Enter a number, such as 25. Leave the unit out of this box.')
+            return
+          }
+          onSave(amount, note).catch((err: unknown) => setError(err instanceof Error ? err.message : 'Could not update stock'))
         }}
       >
         <header className="g-sheet-head">
@@ -362,8 +378,8 @@ function MoveSheet({
         </header>
         <p>{product.name} · {product.stockQty} {product.unit} in stock</p>
         <label className="desk-field">
-          {kind === 'adjustment' ? 'How many you counted' : kind === 'damage' ? 'How many to remove' : 'How many to add'}
-          <input inputMode="decimal" value={qty} onChange={(event) => setQty(event.target.value)} required />
+          {kind === 'adjustment' ? `How many you counted (${product.unit})` : kind === 'damage' ? `How many to remove (${product.unit})` : `How many to add (${product.unit})`}
+          <input inputMode="decimal" placeholder="25" value={qty} onChange={(event) => setQty(event.target.value)} required />
         </label>
         <label className="desk-field">
           Note

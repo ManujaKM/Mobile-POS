@@ -26,3 +26,11 @@ export function asNumber(value: unknown): number {
   }
   return 0
 }
+
+/** Reads 25 from "25", "25kg", or "25 kg". Returns null when there is no number. */
+export function parseQty(value: string): number | null {
+  const match = value.trim().replace(/,/g, '').match(/-?\d+(?:\.\d+)?/)
+  if (!match) return null
+  const parsed = Number(match[0])
+  return Number.isFinite(parsed) ? parsed : null
+}
