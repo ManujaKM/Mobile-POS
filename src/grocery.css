@@ -1377,6 +1377,11 @@
   margin-bottom: 12px;
 }
 
+.inv-note {
+  margin: 0 0 12px;
+  color: var(--muted);
+}
+
 .inv-tabs {
   flex-wrap: wrap;
   overflow: visible;

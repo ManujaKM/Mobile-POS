@@ -162,6 +162,7 @@ export async function saveDeskProduct(
     costPrice: number
     stockQty: number
     reorderPoint: number
+    reorderQty: number
     unit: string
   },
 ): Promise<string> {
@@ -174,6 +175,7 @@ export async function saveDeskProduct(
     cost_price: round2(input.costPrice),
     stock_qty: round3(input.stockQty),
     reorder_point: round3(input.reorderPoint),
+    reorder_qty: round3(input.reorderQty),
     unit: input.unit.trim() || 'piece',
     is_active: true,
     updated_at: now,
@@ -787,6 +789,64 @@ export async function closeDeskShift(client: SupabaseClient, storeId: string, sh
 }
 
 export type StockMoveKind = 'restock' | 'adjustment' | 'damage'
+
+/** Days of recent sales used to judge how fast an item is leaving the shelf. */
+export const COVER_DAYS = 14
+
+export function daysOfCover(stockQty: number, soldInWindow: number): number | null {
+  const daily = soldInWindow / COVER_DAYS
+  if (daily <= 0) return null
+  return stockQty / daily
+}
+
+/** Min-max: at the reorder point, buy whole packs of `reorderQty`. Also top up to 14 days of recent sales. */
+export function suggestReorder(product: DeskProduct, soldInWindow: number): number {
+  const daily = soldInWindow / COVER_DAYS
+  const coverTarget = daily > 0 ? Math.ceil(daily * COVER_DAYS - 1e-9) : 0
+  const triggered = product.stockQty <= 0 || (product.reorderPoint > 0 && product.stockQty <= product.reorderPoint)
+  const floor = Math.max(product.reorderPoint, coverTarget)
+  let gap = Math.max(0, round3(floor - product.stockQty))
+  if (triggered && product.reorderQty > 0) gap = Math.max(gap, product.reorderQty)
+  if (gap <= 0) return 0
+  if (product.reorderQty > 0) {
+    const packs = Math.ceil((gap - 1e-9) / product.reorderQty)
+    return round3(packs * product.reorderQty)
+  }
+  return gap
+}
+
+export function needsReorder(product: DeskProduct, soldInWindow: number): boolean {
+  if (product.stockQty <= 0) return true
+  if (product.reorderPoint > 0 && product.stockQty <= product.reorderPoint) return true
+  const days = daysOfCover(product.stockQty, soldInWindow)
+  return days != null && days < 7
+}
+
+export async function loadNetSoldSince(client: SupabaseClient, storeId: string, sinceIso: string): Promise<Record<string, number>> {
+  const totals: Record<string, number> = {}
+  const pageSize = 1000
+  for (let from = 0; from < 20000; from += pageSize) {
+    const { data, error } = await client
+      .from('stock_movements')
+      .select('product_local_id, quantity')
+      .eq('store_id', storeId)
+      .in('type', ['sale', 'refund'])
+      .gte('created_at', sinceIso)
+      .range(from, from + pageSize - 1)
+    if (error) throw new Error(error.message)
+    const chunk = data ?? []
+    for (const row of chunk) {
+      const id = String(row.product_local_id ?? '')
+      if (!id) continue
+      totals[id] = round3((totals[id] ?? 0) - asNumber(row.quantity))
+    }
+    if (chunk.length < pageSize) break
+  }
+  for (const id of Object.keys(totals)) {
+    if (totals[id] < 0) totals[id] = 0
+  }
+  return totals
+}
 
 export type DeskMove = {
   id: string

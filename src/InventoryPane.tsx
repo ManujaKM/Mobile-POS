@@ -1,18 +1,26 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { SupabaseClient } from '@supabase/supabase-js'
 import { type GroceryStore } from './grocery'
+import { qty } from './format'
 import {
+  COVER_DAYS,
   applyStockMove,
   completeStockTake,
+  daysOfCover,
+  loadDeskBatches,
   loadDeskMoves,
   loadDeskProducts,
+  loadNetSoldSince,
+  needsReorder,
+  suggestReorder,
+  type DeskBatch,
   type DeskMove,
   type DeskProduct,
   type StockMoveKind,
 } from './groceryDesk'
-import { formatWhen } from './time'
+import { formatWhen, todayYmd } from './time'
 
-type InvTab = 'stock' | 'reorder' | 'history' | 'count'
+type InvTab = 'stock' | 'reorder' | 'expiry' | 'history' | 'count'
 
 export function InventoryPane({
   client,
@@ -25,20 +33,27 @@ export function InventoryPane({
 }) {
   const [products, setProducts] = useState<DeskProduct[]>([])
   const [moves, setMoves] = useState<DeskMove[]>([])
+  const [batches, setBatches] = useState<DeskBatch[]>([])
+  const [sold, setSold] = useState<Record<string, number>>({})
   const [tab, setTab] = useState<InvTab>('stock')
   const [query, setQuery] = useState('')
   const [error, setError] = useState('')
   const [saved, setSaved] = useState('')
-  const [action, setAction] = useState<{ product: DeskProduct; kind: StockMoveKind } | null>(null)
+  const [action, setAction] = useState<{ product: DeskProduct; kind: StockMoveKind; qty?: number } | null>(null)
   const [counts, setCounts] = useState<Record<string, string>>({})
 
   async function reload() {
-    const [nextProducts, nextMoves] = await Promise.all([
+    const since = new Date(Date.now() - COVER_DAYS * 24 * 60 * 60 * 1000).toISOString()
+    const [nextProducts, nextMoves, nextBatches, nextSold] = await Promise.all([
       loadDeskProducts(client, store.id),
       loadDeskMoves(client, store.id),
+      loadDeskBatches(client, store.id),
+      loadNetSoldSince(client, store.id, since),
     ])
     setProducts(nextProducts.filter((product) => product.active))
     setMoves(nextMoves)
+    setBatches(nextBatches.filter((batch) => batch.qty > 0 && batch.expiryDate))
+    setSold(nextSold)
     setCounts(Object.fromEntries(nextProducts.filter((product) => product.active).map((product) => [product.id, String(product.stockQty)])))
   }
 
@@ -49,12 +64,24 @@ export function InventoryPane({
   const needle = query.trim().toLowerCase()
   const visible = products.filter((product) => product.name.toLowerCase().includes(needle) || product.barcode.toLowerCase().includes(needle))
   const names = useMemo(() => new Map(products.map((product) => [product.localId, product.name])), [products])
-  const low = products.filter((product) => product.stockQty <= 0 || (product.reorderPoint > 0 && product.stockQty <= product.reorderPoint))
+  const soldOf = (product: DeskProduct) => sold[product.localId] ?? 0
+  const toBuy = products
+    .filter((product) => needsReorder(product, soldOf(product)))
+    .sort((a, b) => coverRank(a, soldOf(a)) - coverRank(b, soldOf(b)))
+  const today = todayYmd(store.timezone)
+  const soonLimit = addDaysYmd(today, 14)
+  const watchLimit = addDaysYmd(today, 30)
+  const expiring = batches
+    .map((batch) => ({ batch, day: (batch.expiryDate ?? '').slice(0, 10) }))
+    .filter((row) => row.day && row.day <= watchLimit)
+    .sort((a, b) => a.day.localeCompare(b.day))
+  const expiringSoon = expiring.filter((row) => row.day <= soonLimit).length
   const outCount = products.filter((product) => product.stockQty <= 0).length
 
   const tabs: { id: InvTab; label: string }[] = [
     { id: 'stock', label: 'Stock' },
-    { id: 'reorder', label: 'Low stock' },
+    { id: 'reorder', label: 'To buy' },
+    { id: 'expiry', label: 'Expiring' },
     { id: 'history', label: 'Changes' },
     { id: 'count', label: 'Count' },
   ]
@@ -75,11 +102,11 @@ export function InventoryPane({
       {saved ? <p className="g-ok products-error">{saved}</p> : null}
       <div className="products-body">
         <div className="report-kpis inv-kpis">
-          <article><strong>{products.length}</strong><span>Items</span></article>
-          <article><strong>{low.length}</strong><span>Low stock</span></article>
+          <article><strong>{toBuy.length}</strong><span>To buy</span></article>
           <article><strong>{outCount}</strong><span>Out of stock</span></article>
+          <article><strong>{expiringSoon}</strong><span>Expiring soon</span></article>
         </div>
-        {tab === 'stock' || tab === 'reorder' ? (
+        {tab === 'stock' || tab === 'reorder' || tab === 'expiry' ? (
           <label className="products-search inv-search">
             <span className="sr">Search stock</span>
             <input value={query} placeholder="Search stock..." onChange={(event) => setQuery(event.target.value)} />
@@ -88,15 +115,34 @@ export function InventoryPane({
         {tab === 'stock' ? (
           <StockList
             rows={visible}
+            soldOf={soldOf}
             onAction={(product, kind) => setAction({ product, kind })}
           />
         ) : null}
         {tab === 'reorder' ? (
-          low.length === 0 ? (
-            <div className="products-empty"><strong>Nothing is running low</strong><p>Every item has enough stock.</p></div>
+          toBuy.length === 0 ? (
+            <div className="products-empty"><strong>Nothing to buy</strong><p>Every item has more than a week of stock, and none are under the reorder point.</p></div>
           ) : (
-            <StockList rows={low.filter((product) => !needle || product.name.toLowerCase().includes(needle))} onAction={(product, kind) => setAction({ product, kind })} />
+            <>
+              <p className="inv-note">Buy when stock hits the reorder point, or when less than a week of sales is left. The amount is your buy quantity, or 14 days of sales.</p>
+              <StockList
+                rows={toBuy.filter((product) => !needle || product.name.toLowerCase().includes(needle) || product.barcode.toLowerCase().includes(needle))}
+                soldOf={soldOf}
+                showBuy
+                onAction={(product, kind, amount) => setAction({ product, kind, qty: amount })}
+              />
+            </>
           )
+        ) : null}
+        {tab === 'expiry' ? (
+          <ExpiryList
+            rows={expiring.filter((row) => {
+              const name = names.get(row.batch.productLocalId) || ''
+              return !needle || name.toLowerCase().includes(needle) || row.batch.batchNumber.toLowerCase().includes(needle)
+            })}
+            names={names}
+            today={today}
+          />
         ) : null}
         {tab === 'history' ? (
           <ul className="stock-list">
@@ -152,6 +198,7 @@ export function InventoryPane({
         <MoveSheet
           product={action.product}
           kind={action.kind}
+          initialQty={action.qty}
           onClose={() => setAction(null)}
           onSave={async (qty, note) => {
             await applyStockMove(client, store.id, action.product, action.kind, qty, note)
@@ -166,6 +213,35 @@ export function InventoryPane({
   )
 }
 
+function coverRank(product: DeskProduct, soldQty: number): number {
+  if (product.stockQty <= 0) return -1
+  return daysOfCover(product.stockQty, soldQty) ?? 999
+}
+
+function addDaysYmd(ymd: string, days: number): string {
+  const [year, month, day] = ymd.split('-').map(Number)
+  const utc = new Date(Date.UTC(year, (month || 1) - 1, day || 1))
+  utc.setUTCDate(utc.getUTCDate() + days)
+  return utc.toISOString().slice(0, 10)
+}
+
+function formatExpiry(day: string): string {
+  const [year, month, date] = day.split('-').map(Number)
+  if (!year || !month || !date) return day
+  return new Intl.DateTimeFormat(undefined, {
+    month: 'short',
+    day: 'numeric',
+    year: 'numeric',
+    timeZone: 'UTC',
+  }).format(new Date(Date.UTC(year, month - 1, date)))
+}
+
+function formatCover(days: number): string {
+  if (days < 0.5) return 'under a day left'
+  if (days >= 90) return '90+ days left'
+  return `about ${Math.round(days)} days left`
+}
+
 function moveLabel(type: string): string {
   if (type === 'restock' || type === 'grn') return 'Added'
   if (type === 'sale') return 'Sold'
@@ -178,10 +254,14 @@ function moveLabel(type: string): string {
 
 function StockList({
   rows,
+  soldOf,
+  showBuy,
   onAction,
 }: {
   rows: DeskProduct[]
-  onAction: (product: DeskProduct, kind: StockMoveKind) => void
+  soldOf: (product: DeskProduct) => number
+  showBuy?: boolean
+  onAction: (product: DeskProduct, kind: StockMoveKind, qty?: number) => void
 }) {
   if (rows.length === 0) return <div className="products-empty"><strong>No items found</strong><p>Add products before checking stock.</p></div>
   return (
@@ -189,19 +269,56 @@ function StockList({
       {rows.map((product) => {
         const out = product.stockQty <= 0
         const low = !out && product.reorderPoint > 0 && product.stockQty <= product.reorderPoint
+        const days = daysOfCover(product.stockQty, soldOf(product))
+        const buy = showBuy ? suggestReorder(product, soldOf(product)) : 0
         return (
-          <li key={product.id} className={out ? 'out' : low ? 'low' : ''}>
+          <li key={product.id} className={out ? 'out' : low || (days != null && days < 7) ? 'low' : ''}>
             <div>
               <strong>{product.name}</strong>
               <span>
-                {product.stockQty} {product.unit} in stock
-                {out ? ' · Out of stock' : low ? ' · Running low' : ''}
+                {qty(product.stockQty)} {product.unit} in stock
+                {days != null ? ` · ${formatCover(days)}` : ''}
+                {out ? ' · Out of stock' : low ? ' · At reorder point' : ''}
               </span>
+              {showBuy ? (
+                <span>{buy > 0 ? `Buy ${qty(buy)} ${product.unit}` : 'Set a buy quantity on the product'}</span>
+              ) : null}
             </div>
             <div className="inv-actions">
-              <button type="button" onClick={() => onAction(product, 'restock')}>Add</button>
+              <button type="button" onClick={() => onAction(product, 'restock', buy > 0 ? buy : undefined)}>Add</button>
               <button type="button" onClick={() => onAction(product, 'adjustment')}>Set qty</button>
               <button type="button" onClick={() => onAction(product, 'damage')}>Remove</button>
+            </div>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
+function ExpiryList({
+  rows,
+  names,
+  today,
+}: {
+  rows: { batch: DeskBatch; day: string }[]
+  names: Map<string, string>
+  today: string
+}) {
+  if (rows.length === 0) {
+    return <div className="products-empty"><strong>Nothing is expiring</strong><p>No batch on hand expires in the next 30 days. Sell the oldest date first.</p></div>
+  }
+  return (
+    <ul className="stock-list">
+      {rows.map((row) => {
+        const expired = row.day < today
+        return (
+          <li key={row.batch.id} className={expired ? 'out' : 'low'}>
+            <div>
+              <strong>{names.get(row.batch.productLocalId) || 'Product'}</strong>
+              <span>
+                Batch {row.batch.batchNumber || '—'} · {qty(row.batch.qty)} left · {expired ? 'Expired' : 'Use first'} {formatExpiry(row.day)}
+              </span>
             </div>
           </li>
         )
@@ -213,15 +330,19 @@ function StockList({
 function MoveSheet({
   product,
   kind,
+  initialQty,
   onClose,
   onSave,
 }: {
   product: DeskProduct
   kind: StockMoveKind
+  initialQty?: number
   onClose: () => void
   onSave: (qty: number, note: string) => Promise<void>
 }) {
-  const [qty, setQty] = useState(kind === 'adjustment' ? String(product.stockQty) : '')
+  const [qty, setQty] = useState(
+    kind === 'adjustment' ? String(product.stockQty) : initialQty && initialQty > 0 ? String(initialQty) : '',
+  )
   const [note, setNote] = useState('')
   const [error, setError] = useState('')
   const title = kind === 'restock' ? 'Add stock' : kind === 'damage' ? 'Remove stock' : 'Set quantity'

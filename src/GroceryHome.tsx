@@ -40,6 +40,7 @@ import {
   updateDeskCustomer,
   saveDeskProduct,
   saveDeskPromotion,
+  suggestReorder,
   saveDeskPurchase,
   saveDeskSupplier,
   saveStoreProfile,
@@ -1104,6 +1105,7 @@ function ProductForm({
     costPrice: number
     stockQty: number
     reorderPoint: number
+    reorderQty: number
     unit: string
     photo?: string
   }) => Promise<void>
@@ -1119,6 +1121,7 @@ function ProductForm({
   const [cost, setCost] = useState(String(product?.costPrice ?? ''))
   const [stock, setStock] = useState(String(product?.stockQty ?? '20'))
   const [reorder, setReorder] = useState(String(product?.reorderPoint ?? '0'))
+  const [reorderQty, setReorderQty] = useState(String(product?.reorderQty ?? '0'))
   const [unit, setUnit] = useState(product?.unit ?? 'piece')
   const [photo, setPhoto] = useState<string | undefined>(undefined)
   const [error, setError] = useState('')
@@ -1142,6 +1145,7 @@ function ProductForm({
             costPrice: Number(cost) || 0,
             stockQty: Number(stock) || 0,
             reorderPoint: Number(reorder) || 0,
+            reorderQty: Number(reorderQty) || 0,
             unit,
             photo,
           })
@@ -1204,6 +1208,7 @@ function ProductForm({
           <input inputMode="decimal" value={stock} onChange={(event) => setStock(event.target.value)} />
         </label>
         <label>Reorder point<input inputMode="decimal" value={reorder} onChange={(event) => setReorder(event.target.value)} /></label>
+        <label>Buy quantity<input inputMode="decimal" value={reorderQty} onChange={(event) => setReorderQty(event.target.value)} /></label>
         {error ? <p className="g-error">{error}</p> : null}
         <button type="submit" className="g-pay" disabled={busy}>{busy ? 'Saving…' : 'Save product'}</button>
         {product && onStock ? (
@@ -2307,7 +2312,7 @@ function ReportsPane({ client, store }: { client: SupabaseClient; store: Grocery
               <li key={product.id}>
                 <div>
                   <strong>{product.name}</strong>
-                  <span>On hand {product.stockQty}. Suggest buying {product.reorderQty || product.reorderPoint} {product.unit}.</span>
+                  <span>On hand {product.stockQty}. Buy {suggestReorder(product, 0)} {product.unit}.</span>
                 </div>
               </li>
             ))}
