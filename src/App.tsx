@@ -45,7 +45,7 @@ import { WaveChart } from './WaveChart'
 import { clearShopSession, readShopSession, writeShopSession, type ShopSession } from './accounts'
 import { GroceryHome } from './GroceryHome'
 import { ShopSignIn } from './ShopSignIn'
-import { Buying, Cash, Counts, Expiry, Promotions } from './ops'
+import { Buying, Cash, Counts, Promotions } from './ops'
 
 type Tab =
   | 'dashboard'
@@ -57,7 +57,6 @@ type Tab =
   | 'activity'
   | 'stock'
   | 'buying'
-  | 'expiry'
   | 'counts'
   | 'cash'
   | 'promotions'
@@ -72,7 +71,6 @@ const NAV: { id: Tab; label: string; phone: 'bar' | 'more' }[] = [
   { id: 'stock', label: 'Stock', phone: 'bar' },
   { id: 'activity', label: 'Activity', phone: 'bar' },
   { id: 'buying', label: 'Buying', phone: 'more' },
-  { id: 'expiry', label: 'Expiry', phone: 'more' },
   { id: 'counts', label: 'Counts', phone: 'more' },
   { id: 'cash', label: 'Cash', phone: 'more' },
   { id: 'promotions', label: 'Promotions', phone: 'more' },
@@ -191,7 +189,6 @@ function NavIcon({ name }: { name: Tab }) {
     activity: 'M8 7h8M8 12h8M8 17h5M5 3h14v18H5V3Z',
     stock: 'M4 7.5 12 4l8 3.5L12 11 4 7.5Zm0 4.5 8 3.5 8-3.5M4 16.5 12 20l8-3.5',
     buying: 'M3 7h13l2 4h3v6h-2.2a2.2 2.2 0 0 1-4.1 0H9.3a2.2 2.2 0 0 1-4.1 0H3V7Zm2.2 8.2a1 1 0 1 0 0 2 1 1 0 0 0 0-2Zm9.8 0a1 1 0 1 0 0 2 1 1 0 0 0 0-2Z',
-    expiry: 'M7 3v3M17 3v3M4 8h16M6 5h12a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2Z',
     counts: 'M8 4h8v3H8V4ZM6 7h12v13H6V7Zm3 4h6M9 14h6M9 17h4',
     cash: 'M4 7h16v10H4V7Zm0 3h16M7 14h3',
     promotions: 'M4 12 12 4h7v7l-8 8-7-7Zm11.5-4.5h.01',
@@ -404,7 +401,6 @@ function Dashboard({
         {store && tab === 'activity' ? <Activity client={client} store={store} range={range} /> : null}
         {store && tab === 'stock' ? <Stock client={client} store={store} /> : null}
         {store && tab === 'buying' ? <Buying client={client} store={store} range={range} /> : null}
-        {store && tab === 'expiry' ? <Expiry client={client} store={store} /> : null}
         {store && tab === 'counts' ? <Counts client={client} store={store} range={range} /> : null}
         {store && tab === 'cash' ? <Cash client={client} store={store} range={range} /> : null}
         {store && tab === 'promotions' ? <Promotions client={client} store={store} /> : null}

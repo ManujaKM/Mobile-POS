@@ -1370,6 +1370,7 @@
 
 .inv-kpis {
   margin: 14px 0;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
 }
 
 .inv-search {
