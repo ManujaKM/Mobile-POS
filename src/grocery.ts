@@ -515,8 +515,9 @@ async function assertWithinCreditLimit(
   if (round2(balance + total) <= limit + 0.009) return
   const left = round2(Math.max(0, limit - balance))
   const name = String(data.name || 'This customer')
+  const bill = round2(total).toFixed(2)
   if (left <= 0) throw new Error(`${name} has reached the credit limit. Collect a payment before another credit sale.`)
-  throw new Error(`${name} can take ${left.toFixed(2)} more on credit. This sale would go over the limit.`)
+  throw new Error(`${name} can take ${left.toFixed(2)} more on credit. This bill is ${bill}.`)
 }
 
 async function addCustomerSale(

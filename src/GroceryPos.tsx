@@ -253,15 +253,26 @@ export function GroceryPos({
   }, [client, storeId])
 
   function openCheckout() {
-    setMethod('cash')
     setError('')
     setMobileCart(false)
     setSheet('pay')
-    if (store) {
-      loadDeskCustomers(client, store.id)
-        .then(setCustomers)
-        .catch(() => setCustomers([]))
+    const pick = (rows: DeskCustomer[]) => {
+      const selected = rows.find((row) => row.localId === customerId)
+      setMethod(selected && selected.creditLimit > 0 ? 'credit' : 'cash')
     }
+    if (!store) {
+      pick(customers)
+      return
+    }
+    loadDeskCustomers(client, store.id)
+      .then((rows) => {
+        setCustomers(rows)
+        pick(rows)
+      })
+      .catch(() => {
+        setCustomers([])
+        setMethod('cash')
+      })
   }
 
   function addLine(product: GroceryProduct, qty: number, extras: LineExtra[] = []) {
@@ -332,6 +343,15 @@ export function GroceryPos({
 
   async function pay() {
     if (!store || busy) return
+    if (method === 'credit' && creditOver && creditCustomer) {
+      const left = creditLeft ?? 0
+      setError(
+        left <= 0
+          ? `${creditCustomer.name} has reached the credit limit of ${money(creditCustomer.creditLimit, symbol)}.`
+          : `${creditCustomer.name} can take ${money(left, symbol)} more on credit. This bill is ${money(totals.total, symbol)}.`,
+      )
+      return
+    }
     setBusy(true)
     setError('')
     try {
@@ -881,17 +901,7 @@ export function GroceryPos({
                     type="button"
                     className="g-pay"
                     disabled={cart.length === 0}
-                    onClick={() => {
-                      setTendered(totals.total.toFixed(2))
-                      setMethod('cash')
-                      setError('')
-                      setSheet('pay')
-                      if (store) {
-                        loadDeskCustomers(client, store.id)
-                          .then(setCustomers)
-                          .catch(() => setCustomers([]))
-                      }
-                    }}
+                    onClick={openCheckout}
                   >
                     Pay {money(totals.total, symbol)}
                   </button>
@@ -931,7 +941,15 @@ export function GroceryPos({
                 </div>
                 <label>
                   Customer
-                  <select value={customerId} onChange={(event) => setCustomerId(event.target.value)}>
+                  <select
+                    value={customerId}
+                    onChange={(event) => {
+                      setCustomerId(event.target.value)
+                      if (method === 'credit') {
+                        loadDeskCustomers(client, store.id).then(setCustomers).catch(() => setCustomers([]))
+                      }
+                    }}
+                  >
                     <option value="">{method === 'credit' ? 'Choose a customer' : 'Walk-in'}</option>
                     {customers.map((customer) => (
                       <option key={customer.localId} value={customer.localId}>
@@ -941,6 +959,24 @@ export function GroceryPos({
                     ))}
                   </select>
                 </label>
+                {method === 'credit' && !creditCustomer ? <p className="g-error">Choose a customer to see the credit left.</p> : null}
+                {method === 'credit' && creditCustomer ? (
+                  <div className={creditOver ? 'credit-room over' : 'credit-room'}>
+                    <p><span>Credit limit</span><strong>{money(creditCustomer.creditLimit, symbol)}</strong></p>
+                    <p><span>Already used</span><strong>{money(creditCustomer.creditBalance, symbol)}</strong></p>
+                    <p>
+                      <span>Remaining</span>
+                      <strong>{creditCustomer.creditLimit > 0 ? money(creditLeft ?? 0, symbol) : 'No limit'}</strong>
+                    </p>
+                    {creditCustomer.creditLimit > 0 && creditOver ? (
+                      <p className="g-error">
+                        {creditLeft != null && creditLeft <= 0
+                          ? `${creditCustomer.name} has no credit left.`
+                          : `This bill is ${money(totals.total, symbol)}. Only ${money(creditLeft ?? 0, symbol)} is left.`}
+                      </p>
+                    ) : null}
+                  </div>
+                ) : null}
                 {method === 'upi' && till.upiId ? <p>Pay {category === 'icecream' ? 'transfer' : 'UPI'} to {till.upiId}</p> : null}
                 {flags.prescriptions ? (
                   <label>
@@ -964,15 +1000,6 @@ export function GroceryPos({
                       Apply points
                     </button>
                   </label>
-                ) : null}
-                {method === 'credit' && creditCustomer && creditCustomer.creditLimit > 0 ? (
-                  <p className={creditOver ? 'g-error' : 'g-ok'}>
-                    {creditOver
-                      ? creditLeft != null && creditLeft <= 0
-                        ? `${creditCustomer.name} has reached the credit limit of ${money(creditCustomer.creditLimit, symbol)}.`
-                        : `This sale is over the credit limit. ${money(creditLeft ?? 0, symbol)} is still available.`
-                      : `${money(creditLeft ?? 0, symbol)} left of the ${money(creditCustomer.creditLimit, symbol)} credit limit.`}
-                  </p>
                 ) : null}
                 {method === 'cash' ? (
                   <label>

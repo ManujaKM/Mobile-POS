@@ -572,6 +572,37 @@
   background: #fff;
 }
 
+.credit-room {
+  display: grid;
+  gap: 6px;
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: var(--brand-soft);
+}
+
+.credit-room p {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 0;
+}
+
+.credit-room.over {
+  background: #fdecea;
+}
+
+.grocery-home[data-theme='dark'] .credit-room {
+  background: #243028;
+}
+
+.grocery-home[data-theme='dark'] .credit-room.over {
+  background: #3a2424;
+}
+
+.credit-room .g-error {
+  display: block;
+}
+
 .g-error {
   margin: 0;
   color: #b71c1c;
